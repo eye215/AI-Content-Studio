@@ -1,7 +1,7 @@
 # 개발 진행 상황
 
 최종 갱신: 2026-12-04 KST (착수 2026-12-03). 기준 main: `ba01fc8`.
-현재 브랜치: `feat/phase-0-foundation`. **MVP 미완료. Phase 0 구현·로컬/원격 검증 완료, draft PR 검토 대기.**
+현재 브랜치: `feat/workspace-auth`. **MVP 미완료. Phase 1 관리자 인증 구현·로컬 검증 완료.**
 
 - [Phase 0 draft PR #47](https://github.com/eye215/AI-Content-Studio/pull/47)
 - [코드 commit dfbd964 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47133959360)
@@ -17,7 +17,7 @@
 | 단계 | 상태 | 증거 / 다음 작업 |
 |---|---|---|
 | Phase 0 | 로컬·원격 검증 완료, PR #47 검토 대기 | #1–#5, 아래 테스트·ADR·DB schema |
-| Phase 1 | 미착수 | #6 인증·workspace → #7 채널 CRUD → 정책/계정 상태/캘린더 |
+| Phase 1 | 진행 중 | #6 관리자 인증 로컬 검증 완료 → #7 채널 CRUD → 정책/계정 상태/캘린더 |
 | Phase 2 | 미착수 | #12–#17 소재·권리·미디어 |
 | Phase 3 | 미착수 | #18–#27 실제 영상·한국어 음성·FFmpeg/Remotion/QC |
 | Phase 4 | 미착수 | #28–#33 버전 승인·큐·예약·게시 게이트 |
@@ -68,6 +68,20 @@
 Compose 운영 복구 훈련은 미실행. Windows 클린 설치 재검증 중 실행 중인 개발 서버가
 SWC 바이너리를 잠가 첫 `npm ci`가 EPERM으로 실패했다. 작업 서버를 종료한 후 재설치로 복구했다.
 라이브 서버 실행 중 dependency 디렉터리를 재설치하지 않는다.
+
+## Phase 1 관리자 인증 (#6)
+
+- `feat/workspace-auth`: 단일 운영자 CLI 초기화/교체, 실제 workspace/admin membership,
+  scrypt hash, 서명된 HttpOnly cookie, DB 세션 hash·폐기·RLS, 8시간 만료.
+- `/login`, 보호된 `/studio`, 로그인/로그아웃/세션 API. 모든 변경 요청의 정확한 Origin 확인,
+  세션·현재 membership/role을 데이터 transaction에서 확인. 인증 값/개인 정보 응답 제외.
+- 로컬 **53 tests passed / native PostgreSQL 5 skipped**, lint/secrets/typecheck/build 성공.
+  실제 production HTTP 로그인 실패/성공, 보호 화면, Origin 거부, 로그아웃 및 cookie replay 거부 통과.
+- HTTP 검사에서 API/화면 bundle별 PGlite 중복 연결을 발견하고 프로세스 전역 공유로 수정했다.
+  재검사 통과. 동적 인증 파일의 build tracing 경고도 해결하고 비공개 디렉터리 trace 제외를 추가했다.
+- 관리자 비밀번호는 Git 제외 로컬 파일에만 생성하며 콘솔에 출력하지 않는다.
+  저장/복구 및 단일 프로세스 rate limiter의 범위는 [AUTHENTICATION](AUTHENTICATION.md)에 기록했다.
+- 다중 관리자·SSO·공개 다중 인스턴스 인증, 향후 워커/스토리지 기능의 검증은 미완료다.
 
 ## 테스트 계획과 구별
 

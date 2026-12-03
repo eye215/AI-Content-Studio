@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  outputFileTracingExcludes: {
+    "/*": ["./.local/**/*", "./private/**/*", "./artifacts/**/*"],
+    "next-server": ["./.local/**/*", "./private/**/*", "./artifacts/**/*"],
+  },
   async headers() {
     return [
       {
