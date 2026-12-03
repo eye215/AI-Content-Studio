@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { newOwner, provisionWorkspace } from "../src/server/auth/owner";
 import { openEmbedded } from "../src/server/db/database";
 import { migrate } from "../src/server/db/migrations";
 
@@ -14,6 +16,14 @@ const temp = await mkdtemp(join(tmpdir(), "studio-smoke-"));
 const dbPath = join(temp, "database");
 const db = await openEmbedded(dbPath);
 await migrate(db);
+const password = randomBytes(24).toString("base64url");
+const owner = await newOwner(password);
+await provisionWorkspace(db, owner, "HTTP smoke workspace");
+const authDir = join(temp, "auth");
+await mkdir(authDir, { mode: 0o700 });
+await writeFile(join(authDir, "owner.json"), JSON.stringify(owner), {
+  mode: 0o600,
+});
 await db.close();
 const require = createRequire(import.meta.url);
 const port = 3187;
@@ -37,6 +47,9 @@ const child = spawn(
       STUDIO_DATABASE: "pglite",
       STUDIO_DEPLOYMENT: "local",
       STUDIO_DATA_DIR: dbPath,
+      STUDIO_AUTH_DIR: authDir,
+      STUDIO_ORIGIN: origin,
+      STUDIO_SESSION_SECRET: randomBytes(32).toString("base64url"),
       STUDIO_MONTHLY_BUDGET_MINOR: "0",
       STUDIO_PUBLISH_ENABLED: "false",
       STUDIO_PAID_CALLS_ENABLED: "false",
@@ -86,6 +99,65 @@ try {
   }
   assert(!html.includes("postgresql://"));
   assert.equal(
+    (await fetch(`${origin}/studio`, { redirect: "manual" })).status,
+    307,
+  );
+  assert.equal((await fetch(`${origin}/api/auth/session`)).status, 401);
+  const login = (value: string, withOrigin = true) =>
+    fetch(`${origin}/api/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(withOrigin ? { Origin: origin } : {}),
+      },
+      body: JSON.stringify({ password: value }),
+    });
+  assert.equal((await login(password, false)).status, 403);
+  assert.equal((await login(`${password}wrong`)).status, 401);
+  const signedIn = await login(password);
+  assert.equal(signedIn.status, 200);
+  const setCookie = signedIn.headers.get("set-cookie") ?? "";
+  assert(/httponly/i.test(setCookie) && /samesite=strict/i.test(setCookie));
+  const cookie = setCookie.split(";")[0];
+  const session = await fetch(`${origin}/api/auth/session`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(session.status, 200);
+  assert.equal((await session.json()).workspace.name, "HTTP smoke workspace");
+  const privatePage = await fetch(`${origin}/studio`, {
+    headers: { Cookie: cookie },
+    redirect: "manual",
+  });
+  assert.equal(privatePage.status, 200);
+  const privateHtml = await privatePage.text();
+  assert(
+    privateHtml.includes("HTTP smoke workspace"),
+    `workspace absent; headings: ${privateHtml.match(/<h[12][^>]*>.*?<\/h[12]>/g)?.join(" | ")}`,
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/auth/logout`, {
+        method: "POST",
+        headers: { Cookie: cookie },
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/auth/logout`, {
+        method: "POST",
+        headers: { Cookie: cookie, Origin: origin },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await fetch(`${origin}/api/auth/session`, { headers: { Cookie: cookie } }))
+      .status,
+    401,
+  );
+  assert.equal(
     (
       await fetch(`${origin}/api/publications`, {
         method: "POST",
@@ -96,7 +168,7 @@ try {
     404,
   );
   console.log(
-    "PASS: production HTTP page, database readiness, security headers, truthful empty states and no publication endpoint. No external calls.",
+    "PASS: production HTTP, protected workspace, real password login, Origin rejection, HttpOnly cookie, persisted logout/replay rejection and no publication endpoint. No external calls.",
   );
 } finally {
   if (child.exitCode === null && !spawnError) {

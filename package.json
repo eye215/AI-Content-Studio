@@ -19,6 +19,8 @@
     "secrets:check": "tsx scripts/check-secrets.ts",
     "doctor": "tsx scripts/doctor.ts",
     "setup": "tsx scripts/setup.ts",
+    "owner:init": "tsx scripts/owner.ts",
+    "owner:rotate": "tsx scripts/owner.ts rotate",
     "db:migrate": "tsx scripts/database.ts migrate",
     "db:rollback": "tsx scripts/database.ts rollback",
     "db:fixture": "tsx scripts/database.ts fixture",
