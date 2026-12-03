@@ -1,7 +1,11 @@
 # 개발 진행 상황
 
 최종 갱신: 2026-12-04 KST (착수 2026-12-03). 기준 main: `ba01fc8`.
-현재 브랜치: `feat/phase-0-foundation`. **MVP 미완료. Phase 0 구현·검증 후 PR 준비 중.**
+현재 브랜치: `feat/phase-0-foundation`. **MVP 미완료. Phase 0 구현·로컬/원격 검증 완료, draft PR 검토 대기.**
+
+- [Phase 0 draft PR #47](https://github.com/eye215/AI-Content-Studio/pull/47)
+- [코드 commit dfbd964 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47133959360)
+- 원격 Ubuntu/Node 24.22.3/PostgreSQL 17.12: **47 tests passed, 0 skipped**, lint/typecheck/build/HTTP smoke 성공.
 
 ## 범위와 실제 상태
 
@@ -12,7 +16,7 @@
 
 | 단계 | 상태 | 증거 / 다음 작업 |
 |---|---|---|
-| Phase 0 | 로컬 구현·검증 완료, PR/원격 CI 대기 | #1–#5, 아래 테스트·ADR·DB schema |
+| Phase 0 | 로컬·원격 검증 완료, PR #47 검토 대기 | #1–#5, 아래 테스트·ADR·DB schema |
 | Phase 1 | 미착수 | #6 인증·workspace → #7 채널 CRUD → 정책/계정 상태/캘린더 |
 | Phase 2 | 미착수 | #12–#17 소재·권리·미디어 |
 | Phase 3 | 미착수 | #18–#27 실제 영상·한국어 음성·FFmpeg/Remotion/QC |
@@ -49,6 +53,7 @@
 | `npm run db:migrate` | `.local/database`에 실제 PGlite schema 생성 성공 |
 | `npm run check` | lint → 비밀/비공개 파일 검사 → typecheck → 43개 테스트 통과 → build → HTTP smoke 통과 |
 | `npm test` | 43 passed / 4 skipped. skip 4개는 Docker 없는 로컬의 native PostgreSQL 전용 테스트 |
+| 원격 CI `npm ci` / `npm test` | 클린 설치 성공, 실제 PostgreSQL 17.12 통합을 포함해 47 passed / 0 skipped |
 | RLS/FK/권한 회귀 | workspace 격리, viewer 쓰기 거부, context 해제, 교차 FK 거부, 정책 불변, Facebook provider 거부, DELETE 금지, job 중복 방지 |
 | 비용·권리·승인 계약 | unknown 비용/예산 초과 차단, 권리 범위/만료/철회, 계정 불일치, hash 변경, 원격 결과 불명확 시 재조정 요구 |
 | 어댑터/오류 경계 | 미설정·라이선스 미확인·test fixture 외부 실행·Phase 0 publish 차단, upstream 오류·민감 필드 마스킹 |
@@ -59,8 +64,10 @@
 
 브라우저 확인 스크린샷은 Git 제외 `artifacts/ui/phase0-desktop.jpg`,
 `artifacts/ui/phase0-mobile.jpg`에 있다. 화면 검증은 실제 영상 산출물 증거가 아니다.
-`tests/postgres.test.ts`의 native PostgreSQL 4개 검사는 CI 서비스에서 추가 실행하도록 구성했으며,
-아직 원격 CI 결과를 확인하지 않았다. Compose 운영 복구 훈련은 미실행.
+`tests/postgres.test.ts`의 native PostgreSQL 4개 검사는 위 CI 서비스에서 실제 실행·통과했다.
+Compose 운영 복구 훈련은 미실행. Windows 클린 설치 재검증 중 실행 중인 개발 서버가
+SWC 바이너리를 잠가 첫 `npm ci`가 EPERM으로 실패했다. 작업 서버를 종료한 후 재설치로 복구했다.
+라이브 서버 실행 중 dependency 디렉터리를 재설치하지 않는다.
 
 ## 테스트 계획과 구별
 
@@ -85,7 +92,7 @@ Facebook 게시 요청 없음, 기존 SNS 계정 변경 없음. 미설정/실패
 
 ## 다음 PR 순서
 
-1. Phase 0 foundation PR와 원격 CI 확인. 검증 전 자동 병합하지 않음.
+1. Phase 0 foundation PR #47 검토. 원격 CI는 통과했으며 draft를 자동 병합하지 않음.
 2. #6 관리자 세션/CSRF/workspace 인증을 기능 브랜치로 구현.
 3. #7–#8 실제 채널 생성·정책 버전, #10 미연결 상태/대상 매핑. 두 콘셉트를 UI에서 저장·회귀.
 4. ROADMAP의 선행 조건에 따라 소재·실제 영상·검수·공식 API·실측 분석 순으로 진행.

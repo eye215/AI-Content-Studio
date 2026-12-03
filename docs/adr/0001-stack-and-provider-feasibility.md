@@ -82,6 +82,9 @@ IMPLEMENTATION_PLAN, TEST_PLAN 5개를 모두 읽었다. 실행 코드, package 
 로컬 컴퓨터의 기존 전기/디스크/네트워크까지 무상이라는 뜻은 아니다. 외부 호스팅,
 GPU, 객체 저장소, 모델 라이선스에 지출을 확정하지 않는다.
 GitHub public 저장소의 기본 hosted CI만 사용하며 유료 runner/마켓 액션/배포 서비스는 없다.
+[GitHub Actions 비용 공식 문서](https://docs.github.com/en/billing/concepts/product-billing/github-actions)를
+2026-12-04 KST 재확인: public 저장소의 standard runner는 무료다. larger runner를 사용하지 않으며
+아티팩트 업로드는 없다. npm 캐시는 기본 무료 10 GB 한도 내에서만 쓰고 한도/결제 설정을 바꾸지 않는다.
 로컬 Next 프로세스는 127.0.0.1로 바인딩한다. PostgreSQL 전환 절차와 복구는 LOCAL_DEVELOPMENT 참고.
 공개 서비스 배포는 Phase 1 인증, 권한, 보안 및 비용 검증을 통과한 뒤 별도 결정한다.
 
