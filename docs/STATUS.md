@@ -5,7 +5,10 @@
 
 - [Phase 0 draft PR #47](https://github.com/eye215/AI-Content-Studio/pull/47)
 - [Phase 1 인증 draft PR #48](https://github.com/eye215/AI-Content-Studio/pull/48) — #47 위에 쌓은 기능 PR.
+- [Phase 1 채널·정책 draft PR #49](https://github.com/eye215/AI-Content-Studio/pull/49) — #48 위에 쌓은 기능 PR.
 - [인증 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47145515644): 58 passed / 0 skipped.
+- [채널·정책 코드 25983b0 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47148268150): **68 passed / 0 skipped**,
+  실제 PostgreSQL 17.12 동시 수정/세션 폐기 포함. lint/secrets/typecheck/build/HTTP smoke 성공.
 - [코드 commit dfbd964 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47133959360)
 - 원격 Ubuntu/Node 24.22.3/PostgreSQL 17.12: **47 tests passed, 0 skipped**, lint/typecheck/build/HTTP smoke 성공.
 
@@ -96,6 +99,8 @@ SWC 바이너리를 잠가 첫 `npm ci`가 EPERM으로 실패했다. 작업 서�
 - 보관 시 정책/콘텐츠/감사 기록을 보존하며 정책 수정은 차단한다. DELETE API는 없다.
 - 로컬 **62 passed / native PostgreSQL 6 skipped**. lint/secrets/typecheck/build와 production HTTP smoke 통과.
   실제 HTTP로 두 채널 생성, 정책 v2/기록, stale edit 409, Origin 거부, DELETE 405를 검증했다.
+- 원격 Ubuntu/Node 24.22.3/PostgreSQL 17.12: **68 passed / 0 skipped**.
+  non-owner runtime 세션 폐기와 실제 동시 transaction의 행 잠금/409를 확인했다.
 - **실제 로컬 DB에 브라우저 UI로 두 콘셉트를 생성했다.** 모바일에서 발견.zip 정책 v2를 저장했고,
   서버 종료·재시작 후 브라우저 reload에서도 두 채널과 v1/v2 보존을 확인했다. fixture 주입이 아니다.
 - 1440×900 / 390×844에서 가로 넘침 없음, 브라우저 console error 없음.
