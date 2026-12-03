@@ -24,7 +24,7 @@ console.log(
       database: config.database,
       localConfiguration: existsSync(".env.local"),
       tools: programs,
-      publication: "unavailable_phase_0",
+      publication: "unavailable_phase_1",
       paidCalls: "disabled",
       providers: {
         youtube: "unconfigured_unverified",

@@ -8,12 +8,15 @@ Node.js 22.13 이상, npm, Git이 필요하다. 검증 버전은 STATUS 참조.
 npm ci
 npm run setup
 npm run db:migrate
+npm run owner:init
 npm run doctor
 npm run dev
 ```
 
 http://127.0.0.1:3000 의 운영 준비 상태 화면과 `/api/health`가 실행된다.
-이것은 Phase 0 상태 화면이며 인증/채널 CRUD/영상 편집/게시 대시보드 완료물이 아니다.
+`/login` → `/studio`에서 채널 생성·수정·보관 및 정책 버전을 관리한다.
+비공개 로그인 정보는 `.local/auth/operator-access.txt`에서 로컬로 확인하며, 초기화한 뒤에는 owner:init을 생략한다.
+[인증·복구 범위](AUTHENTICATION.md) 참조. 영상 편집·실계정 게시·실측 대시보드는 아직 미완료다.
 PGlite 데이터는 `.local/database`에 실제 저장된다. 앱과 migration 명령은 동시에 DB를 열지 말고
 앱을 종료한 뒤 migration을 실행한다. production 다중 프로세스는 PostgreSQL을 사용한다.
 
