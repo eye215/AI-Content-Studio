@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { channelPresets } from "../src/domain/channel";
 import { newOwner, provisionWorkspace } from "../src/server/auth/owner";
 import { openEmbedded } from "../src/server/db/database";
 import { migrate } from "../src/server/db/migrations";
@@ -80,7 +81,7 @@ try {
   const health = await fetch(`${origin}/api/health`);
   assert.deepEqual(await health.json(), {
     status: "ready",
-    phase: 0,
+    phase: 1,
     publishEnabled: false,
   });
   assert.equal(health.headers.get("cache-control"), "no-store");
@@ -134,6 +135,85 @@ try {
     privateHtml.includes("HTTP smoke workspace"),
     `workspace absent; headings: ${privateHtml.match(/<h[12][^>]*>.*?<\/h[12]>/g)?.join(" | ")}`,
   );
+  assert.equal((await fetch(`${origin}/api/channels`)).status, 401);
+  const headers = {
+    Cookie: cookie,
+    Origin: origin,
+    "Content-Type": "application/json",
+  };
+  const saved = [];
+  for (const preset of channelPresets) {
+    const result = await fetch(`${origin}/api/channels`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: preset.name, policy: preset.policy }),
+    });
+    assert.equal(result.status, 201);
+    const { channel } = await result.json();
+    assert.equal(channel.publishEnabled, false);
+    assert.deepEqual(channel.activePolicy.policy, preset.policy);
+    saved.push(channel);
+  }
+  const list = await fetch(`${origin}/api/channels`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal((await list.json()).channels.length, 2);
+  const id = saved[0].id;
+  assert.equal(
+    (
+      await fetch(`${origin}/api/channels/${id}`, {
+        method: "PATCH",
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ expectedRevision: 1, name: "CSRF rejected" }),
+      })
+    ).status,
+    403,
+  );
+  const revised = await fetch(`${origin}/api/channels/${id}/policies`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      expectedRevision: 1,
+      policy: {
+        ...channelPresets[0].policy,
+        tone: "검증한 설명만 간결하게 전달합니다.",
+      },
+    }),
+  });
+  assert.equal(revised.status, 201);
+  assert.equal((await revised.json()).channel.activePolicy.version, 2);
+  assert.equal(
+    (
+      await fetch(`${origin}/api/channels/${id}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ expectedRevision: 1, name: "Stale edit" }),
+      })
+    ).status,
+    409,
+  );
+  const detail = await fetch(`${origin}/api/channels/${id}`, {
+    headers: { Cookie: cookie },
+  });
+  const details = await detail.json();
+  assert.equal(details.history.length, 2);
+  assert(
+    details.accounts.every(
+      (a: { state: string; publishEnabled: boolean }) =>
+        a.state === "not_connected" && !a.publishEnabled,
+    ),
+  );
+  assert.equal(
+    (await fetch(`${origin}/api/channels/${id}`, { method: "DELETE", headers }))
+      .status,
+    405,
+  );
+  const rendered = await fetch(`${origin}/studio`, {
+    headers: { Cookie: cookie },
+  });
+  const renderedHtml = await rendered.text();
+  for (const preset of channelPresets)
+    assert(renderedHtml.includes(preset.name));
   assert.equal(
     (
       await fetch(`${origin}/api/auth/logout`, {
@@ -168,7 +248,7 @@ try {
     404,
   );
   console.log(
-    "PASS: production HTTP, protected workspace, real password login, Origin rejection, HttpOnly cookie, persisted logout/replay rejection and no publication endpoint. No external calls.",
+    "PASS: production HTTP login, two persisted channel concepts, protected rendered UI, policy history/conflict, Origin rejection, no deletion/publication endpoint, logout/replay rejection. No external calls.",
   );
 } finally {
   if (child.exitCode === null && !spawnError) {

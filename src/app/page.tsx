@@ -4,11 +4,11 @@ import { providerReadiness } from "../server/providers/contracts";
 export const dynamic = "force-dynamic";
 const repo = "https://github.com/eye215/AI-Content-Studio";
 const phases = [
-  ["00", "운영 기반", "진행 중", "앱 · 데이터 격리 · 비용 및 게시 차단", 1],
+  ["00", "운영 기반", "검증 완료", "앱 · 데이터 격리 · 비용 및 게시 차단", 1],
   [
     "01",
     "채널과 운영 정책",
-    "대기",
+    "진행 중",
     "인증 · 두 콘셉트 · 정책 버전 · 계정 매핑",
     6,
   ],
@@ -52,6 +52,7 @@ export default function Home() {
         </a>
         <p className="nav-label">WORKSPACE</p>
         <nav aria-label="페이지 탐색">
+          <a href="/studio">채널 관리 →</a>
           <a href="#overview">운영 준비 상태</a>
           <a href="#integrations">연결 및 영상 엔진</a>
           <a href="#roadmap">개발 로드맵</a>
@@ -71,10 +72,11 @@ export default function Home() {
         </header>
         <section id="overview" className="hero">
           <div>
-            <p className="eyebrow">BUILDING THE FOUNDATION</p>
+            <p className="eyebrow">YOUR CHANNEL WORKSPACE</p>
             <h1>
-              콘텐츠 운영을 위한
-              <br />첫 기반을 만들고 있습니다.
+              콘셉트마다,
+              <br />
+              하나의 작업 공간.
             </h1>
             <p className="lead">
               소재부터 제작, 승인, 게시, 성과까지.
@@ -83,7 +85,7 @@ export default function Home() {
             </p>
           </div>
           <span className="phase-badge">
-            PHASE 00 <span>진행 중</span>
+            PHASE 01 <span>진행 중</span>
           </span>
         </section>
         <div className="guard-banner">
