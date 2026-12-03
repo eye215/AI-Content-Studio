@@ -1,0 +1,45 @@
+{
+  "name": "ai-content-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run lint && npm run secrets:check && npm run typecheck && npm test && npm run build && npm run smoke",
+    "smoke": "tsx scripts/smoke.ts",
+    "secrets:check": "tsx scripts/check-secrets.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "setup": "tsx scripts/setup.ts",
+    "db:migrate": "tsx scripts/database.ts migrate",
+    "db:rollback": "tsx scripts/database.ts rollback",
+    "db:fixture": "tsx scripts/database.ts fixture",
+    "db:bootstrap": "tsx scripts/database.ts bootstrap"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "next": "16.5.0",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "5.1.2"
+  }
+}
