@@ -39,7 +39,10 @@ jobs:
       - run: npm run lint
       - run: npm run secrets:check
       - run: npm run typecheck
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-cjk
       - run: npm test
+        env:
+          REEL_INTEGRATION: "1"
       - run: npm run build
       - run: npm run smoke
       - run: npm run doctor

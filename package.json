@@ -24,7 +24,9 @@
     "db:migrate": "tsx scripts/database.ts migrate",
     "db:rollback": "tsx scripts/database.ts rollback",
     "db:fixture": "tsx scripts/database.ts fixture",
-    "db:bootstrap": "tsx scripts/database.ts bootstrap"
+    "db:bootstrap": "tsx scripts/database.ts bootstrap",
+    "reel": "tsx scripts/reel.ts",
+    "upload-post:check": "tsx scripts/upload-post.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",
