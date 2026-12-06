@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
@@ -11,6 +11,8 @@ import { channelPresets } from "../src/domain/channel";
 import { newOwner, provisionWorkspace } from "../src/server/auth/owner";
 import { openEmbedded } from "../src/server/db/database";
 import { migrate } from "../src/server/db/migrations";
+import { reelSchema } from "../src/server/reels/manifest";
+import { renderReel } from "../src/server/reels/render";
 
 // Uses only loopback and a new, empty, disposable DB. Never seeds production outcomes.
 const temp = await mkdtemp(join(tmpdir(), "studio-smoke-"));
@@ -287,25 +289,49 @@ try {
     ).status,
     404,
   );
+  const reviewUrl = `${mediaUrl}/review`;
+  assert.equal((await fetch(reviewUrl)).status, 401);
+  assert.equal(
+    (
+      await fetch(reviewUrl, {
+        method: "POST",
+        headers: { ...headers, Origin: "https://wrong.example" },
+        body: JSON.stringify({
+          action: "approve",
+          watched: true,
+          expectedRevision: 0,
+        }),
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (
+      await fetch(reviewUrl, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "approve",
+          watched: true,
+          expectedRevision: 0,
+        }),
+      })
+    ).status,
+    409,
+  );
   if (process.env.REEL_PLAYBACK === "1") {
-    await copyFile(
-      resolve("artifacts/reel-regression/video.mp4"),
-      join(library, "video.mp4"),
+    const regression = resolve("artifacts/reel-regression");
+    const m = reelSchema.parse(
+      JSON.parse(await readFile(join(regression, "manifest.json"), "utf8")),
     );
-    await writeFile(
-      join(library, "receipt.json"),
-      JSON.stringify({
-        id: reelId,
-        workspaceId: owner.workspaceId,
-        channelId: id,
-        title: "TEST ONLY — 렌더 재생 검증",
-        status: "rendered",
-        sha256: "0".repeat(64),
-        durationMs: 15000,
-        createdAt: new Date().toISOString(),
-        humanReview: "pending",
-      }),
-    );
+    m.workspaceId = owner.workspaceId;
+    m.channelId = id;
+    m.source.file.path = "source.media";
+    m.narration.file.path = "voice.media";
+    m.source.rights.evidence.path = "source-rights";
+    m.narration.rights.evidence.path = "voice-rights";
+    if (m.source.match) m.source.match.evidence.path = "product-match";
+    const first = await renderReel(m, regression, resolve("private/reels"));
     const { chromium } = require("playwright");
     const browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium",
@@ -352,6 +378,49 @@ try {
         path: "artifacts/reel-regression/player.png",
         fullPage: true,
       });
+      await tab.getByLabel("어떻게 바꿀까요?").fill("앞부분 제목을 바꿔줘");
+      await tab.getByRole("button", { name: "수정 요청", exact: true }).click();
+      await tab
+        .getByRole("status")
+        .filter({ hasText: "수정 요청을 저장했어요" })
+        .waitFor();
+      await tab
+        .getByRole("button", { name: "이 영상 승인", exact: true })
+        .waitFor({ state: "detached" });
+      const revised = await renderReel(
+        { ...m, revisionOf: first.id, title: "수정본 회귀 검사" },
+        regression,
+        resolve("private/reels"),
+      );
+      await tab.reload();
+      const revisedCard = tab.locator("article").filter({
+        has: tab.getByRole("heading", {
+          name: "수정본 회귀 검사",
+          exact: true,
+        }),
+      });
+      await revisedCard.getByRole("checkbox").check();
+      await revisedCard
+        .getByRole("button", { name: "이 영상 승인", exact: true })
+        .click();
+      await revisedCard
+        .getByRole("status")
+        .filter({ hasText: "승인을 저장했어요" })
+        .waitFor();
+      await tab.getByText(/처음 3개 중 1개 승인/).waitFor();
+      const historyResponse = await fetch(
+        `${origin}/api/reels/${id}/${revised.id}/review`,
+        { headers: { Cookie: cookie } },
+      );
+      assert.equal(historyResponse.status, 200);
+      assert.deepEqual(
+        (await historyResponse.json()).map((e: { action: string }) => e.action),
+        ["changes_requested", "superseded", "approved"],
+      );
+      await tab.screenshot({
+        path: "artifacts/reel-regression/review.png",
+        fullPage: true,
+      });
       await tab.goto(`${origin}/studio/operations`);
       await tab.getByRole("button", { name: "연결 계정 확인" }).click();
       await tab
@@ -363,7 +432,7 @@ try {
         fullPage: true,
       });
       console.log(
-        "PASS: authenticated Chromium MP4 playback and seek, 1080x1920. Synthetic engineering fixture only.",
+        "PASS: Chromium playback/seek, feedback, actual revised FFmpeg MP4, re-approval and 1/3 progress. Synthetic engineering fixtures only.",
       );
     } finally {
       await browser.close();

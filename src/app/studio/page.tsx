@@ -53,7 +53,7 @@ export default async function StudioPage() {
         </div>
         <LogoutButton />
       </header>
-      <Link href="/studio/reels">완성 릴스 검수</Link>
+      <Link href="/studio/reels">영상 보기 · 수정 요청</Link>
       <Link href="/studio/operations">소재 추천 · 계정 연결</Link>
       <ChannelManager initialChannels={channels} canWrite={canWrite} />
     </main>
