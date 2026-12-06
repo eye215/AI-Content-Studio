@@ -115,3 +115,24 @@ REEL_PLAYBACK=1 npm run smoke
   1080×1920 확인, 8초 seek 성공. 보호 경로/Range/기존 인증·채널 회귀도 통과.
 - 최종 관련 단위 검사 7 passed / opt-in render 1 skipped; 렌더는 앞선 전체 검사에서 실행했다.
 - lint/secret scan/diff check 통과. 예제 manifest는 권리·상품 미검증 사유로 의도대로 종료 코드 1.
+
+## 연결 도구 및 YouTube 소스 조사 후속
+
+2026-12-06 사용자는 YouTube 재사용 가능 소스를 직접 발굴하고 연결된 제작 도구도 활용하도록 지시했다.
+보유 소스 없음은 외부 발굴 불가를 의미하지 않는다. 소스 검색은 계속 필요한 구현이다.
+
+- BlitzReels 실제 계정 조회: free/trial active, AI 10 credits 중 0 사용,
+  export 3회 중 0 사용, 720p만 허용, watermarkRequired=true. 생성/편집 도구는 연결돼 있다.
+  한국어 전용 voice는 반환된 목록에서 확인하지 못했고, 상업 이용 조건/정확한 생성비용은
+  아직 확인되지 않았다. 생성 호출·크레딧 소비·유료 전환 없음.
+- Video Generator 플러그인은 실제 영상 렌더가 아닌 외부 생성 페이지 링크 생성 기능이다.
+- 최종 1080×1920은 로컬 FFmpeg 경로를 사용한다. BlitzReels 무료 export를 규격 충족으로 표시하지 않는다.
+- YouTube 공식 CC 안내: https://support.google.com/youtube/answer/2797468
+  CC BY는 조건 준수 시 재사용 가능한 경로다. 검색 결과만으로 권리를 검증하지 않는다.
+- 검색 후보 https://www.youtube.com/watch?v=VbGE6BqixWA (주방 정리) 및
+  https://www.youtube.com/watch?v=RzqEdhTBOQM (주방 도구): 검색된 설명의 CC 문구는
+  **배경 음악에 대한 표기**였다. 영상 전체의 재사용 라이선스는 확인하지 못했으므로
+  다운로드/렌더 소스로 승인하지 않았다. 공개 영상 또는 음악 CC 문구만으로 자동 승인 금지.
+
+원격 코드 CI: https://github.com/eye215/AI-Content-Studio/actions/runs/47616651759 — success.
+제출 PR: https://github.com/eye215/AI-Content-Studio/pull/52, 코드 commit d5e1bdb.
