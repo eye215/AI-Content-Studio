@@ -71,8 +71,8 @@ export default function ChannelManager({
           <span>관리 중인 콘셉트</span>
         </div>
         <div>
-          <strong>미연결</strong>
-          <span>SNS OAuth · Phase 5 대기</span>
+          <strong>계정 연결</strong>
+          <span>채널 운영 화면에서 실시간 확인</span>
         </div>
         <div>
           <strong>게시 OFF</strong>

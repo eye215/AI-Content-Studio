@@ -55,6 +55,8 @@ const child = spawn(
       STUDIO_PUBLISH_ENABLED: "false",
       STUDIO_PAID_CALLS_ENABLED: "false",
       NEXT_TELEMETRY_DISABLED: "1",
+      UPLOAD_POST_API_KEY: "",
+      YOUTUBE_API_KEY: "",
     },
   },
 );
@@ -159,6 +161,46 @@ try {
   });
   assert.equal((await list.json()).channels.length, 2);
   const id = saved[0].id;
+  assert.equal((await fetch(`${origin}/api/connections`)).status, 401);
+  assert.equal(
+    (await fetch(`${origin}/api/connections`, { headers: { Cookie: cookie } }))
+      .status,
+    503,
+  );
+  assert.equal(
+    (await fetch(`${origin}/api/channels/${id}/recommendations`)).status,
+    401,
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/channels/${id}/recommendations`, {
+        headers: { Cookie: cookie },
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/channels/${id}/recommendations`, {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ ccOnly: true }),
+      })
+    ).status,
+    403,
+  );
+  const missingKey = await fetch(
+    `${origin}/api/channels/${id}/recommendations`,
+    { method: "POST", headers, body: JSON.stringify({ ccOnly: true }) },
+  );
+  assert.equal(missingKey.status, 503);
+  assert.equal((await missingKey.json()).error.code, "YOUTUBE_API_KEY_MISSING");
+  const operations = await fetch(`${origin}/studio/operations`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(operations.status, 200);
+  assert((await operations.text()).includes("인기 영상 분석"));
+
   assert.equal(
     (
       await fetch(`${origin}/api/channels/${id}`, {
@@ -308,6 +350,16 @@ try {
       await mkdir("artifacts/reel-regression", { recursive: true });
       await tab.screenshot({
         path: "artifacts/reel-regression/player.png",
+        fullPage: true,
+      });
+      await tab.goto(`${origin}/studio/operations`);
+      await tab.getByRole("button", { name: "연결 계정 확인" }).click();
+      await tab
+        .getByRole("status")
+        .filter({ hasText: "사이트 서버의 Upload-Post" })
+        .waitFor();
+      await tab.screenshot({
+        path: "artifacts/reel-regression/operations.png",
         fullPage: true,
       });
       console.log(
