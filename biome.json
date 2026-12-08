@@ -10,7 +10,9 @@
       "!!artifacts",
       "!!package-lock.json",
       "!!next-env.d.ts",
-      "!!private"
+      "!!private",
+      "!!.open-next",
+      "!!.wrangler"
     ]
   },
   "formatter": {

@@ -58,7 +58,11 @@ export default async function Page() {
           영상 검수·다운로드 →
         </Link>
       </div>
-      <Producer enabled={configured} canWrite={canTest} />
+      <Producer
+        enabled={configured}
+        canWrite={canTest}
+        renderEnabled={process.env.STUDIO_RUNTIME !== "cloudflare"}
+      />
       <details className="archive-disclosure">
         <summary>소재 아카이브·캐릭터·원본 자료 열기</summary>
         <Library
