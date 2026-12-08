@@ -2,7 +2,7 @@
 
 여러 채널의 소재·권리·실제 영상 제작·승인·공식 API 게시·실측 성과를 관리하는 플랫폼.
 
-**현재: Phase 0 기반 구현 중. MVP 미완료.** 실제 계정 연결, MP4 제작, SNS 게시, 성과 수집은
+**현재: Phase 1 관리자 인증·채널 CRUD·정책 버전 구현. MVP 미완료.** 실제 계정 연결, MP4 제작, SNS 게시, 성과 수집은
 아직 구현·검증되지 않았습니다. 상태 화면이나 fixture를 실제 게시/매출로 표시하지 않습니다.
 
 ## 실행
@@ -13,11 +13,14 @@ Node.js 22.13+에서:
 npm ci
 npm run setup
 npm run db:migrate
+npm run owner:init
 npm run dev
 ```
 
 http://127.0.0.1:3000 — Docker/클라우드 없이 로컬 PostgreSQL 엔진(PGlite)으로 시작합니다.
 운영 PostgreSQL 구성과 안전한 migration 복구는 [로컬 개발 가이드](docs/LOCAL_DEVELOPMENT.md)를 보세요.
+`/login`에서 관리자 화면에 들어갑니다. 비공개 로그인 정보는 로컬 `.local/auth/operator-access.txt`에만 있습니다.
+[초기 설정·비밀번호 교체·인증 범위](docs/AUTHENTICATION.md)를 확인하세요. 이미 초기화했다면 owner:init은 생략합니다.
 
 ## 개발
 

@@ -1,12 +1,18 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { escapeLiteral } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { channelPresets } from "../src/domain/channel";
 import { newOwner, provisionWorkspace } from "../src/server/auth/owner";
 import {
   createSession,
   revokeSession,
   withSession,
 } from "../src/server/auth/session";
+import {
+  createChannel,
+  getChannel,
+  revisePolicy,
+} from "../src/server/channels";
 import {
   type Database,
   openPostgres,
@@ -110,5 +116,41 @@ describe.skipIf(!url)("native PostgreSQL runtime integration", () => {
     await expect(
       withSession(runtime, token, owner, async () => true, env),
     ).rejects.toThrow("UNAUTHENTICATED");
+  });
+  it("serializes concurrent policy edits using real PostgreSQL row locks", async () => {
+    const owner = await newOwner(randomBytes(24).toString("base64url"));
+    await provisionWorkspace(admin, owner, "Native channel workspace");
+    const identity = {
+      ...owner,
+      role: "admin" as const,
+      sessionId: randomUUID(),
+    };
+    const channel = await withWorkspace(runtime, identity, (tx) =>
+      createChannel(tx, identity, {
+        name: channelPresets[0].name,
+        policy: channelPresets[0].policy,
+      }),
+    );
+    const input = { expectedRevision: 1, policy: channelPresets[1].policy };
+    const results = await Promise.allSettled([
+      withWorkspace(runtime, identity, (tx) =>
+        revisePolicy(tx, identity, channel.id, input),
+      ),
+      withWorkspace(runtime, identity, (tx) =>
+        revisePolicy(tx, identity, channel.id, input),
+      ),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(
+      (results.find((r) => r.status === "rejected") as PromiseRejectedResult)
+        .reason.message,
+    ).toBe("CONFLICT");
+    expect(
+      (
+        await withWorkspace(runtime, identity, (tx) =>
+          getChannel(tx, channel.id),
+        )
+      ).activePolicy?.version,
+    ).toBe(2);
   });
 });
