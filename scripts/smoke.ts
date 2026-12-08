@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
@@ -208,6 +208,119 @@ try {
       .status,
     405,
   );
+  const reelId = "a".repeat(64);
+  const mediaUrl = `${origin}/api/reels/${id}/${reelId}`;
+  assert.equal((await fetch(mediaUrl)).status, 401);
+  assert.equal(
+    (await fetch(`${origin}/studio/reels`, { redirect: "manual" })).status,
+    307,
+  );
+  const library = join(
+    process.cwd(),
+    "private/reels",
+    owner.workspaceId,
+    id,
+    reelId,
+  );
+  await mkdir(library, { recursive: true });
+  await writeFile(join(library, "video.mp4"), Buffer.from("range-test-only"));
+  const rangeResponse = await fetch(mediaUrl, {
+    headers: { Cookie: cookie, Range: "bytes=0-4" },
+  });
+  assert.equal(rangeResponse.status, 206);
+  assert.equal(await rangeResponse.text(), "range");
+  assert.equal(
+    (
+      await fetch(mediaUrl, {
+        headers: { Cookie: cookie, Range: "bytes=100-" },
+      })
+    ).status,
+    416,
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/reels/${randomUUID()}/${reelId}`, {
+        headers: { Cookie: cookie },
+      })
+    ).status,
+    404,
+  );
+  if (process.env.REEL_PLAYBACK === "1") {
+    await copyFile(
+      resolve("artifacts/reel-regression/video.mp4"),
+      join(library, "video.mp4"),
+    );
+    await writeFile(
+      join(library, "receipt.json"),
+      JSON.stringify({
+        id: reelId,
+        workspaceId: owner.workspaceId,
+        channelId: id,
+        title: "TEST ONLY — 렌더 재생 검증",
+        status: "rendered",
+        sha256: "0".repeat(64),
+        durationMs: 15000,
+        createdAt: new Date().toISOString(),
+        humanReview: "pending",
+      }),
+    );
+    const { chromium } = require("playwright");
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox"],
+    });
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 1200, height: 900 },
+      });
+      const split = cookie.indexOf("=");
+      await context.addCookies([
+        {
+          name: cookie.slice(0, split),
+          value: cookie.slice(split + 1),
+          url: origin,
+        },
+      ]);
+      const tab = await context.newPage();
+      await tab.goto(`${origin}/studio/reels`);
+      await tab.locator("video").evaluate(async (video: HTMLVideoElement) => {
+        video.muted = true;
+        await video.play();
+      });
+      await tab.waitForFunction(() => {
+        const video = document.querySelector("video");
+        return (
+          video &&
+          video.currentTime > 1 &&
+          video.videoWidth === 1080 &&
+          video.videoHeight === 1920
+        );
+      });
+      await tab.locator("video").evaluate((video: HTMLVideoElement) => {
+        video.pause();
+        video.currentTime = 8;
+      });
+      await tab.waitForFunction(() => {
+        const video = document.querySelector("video");
+        return video && !video.seeking && video.currentTime >= 8;
+      });
+      await mkdir("artifacts/reel-regression", { recursive: true });
+      await tab.screenshot({
+        path: "artifacts/reel-regression/player.png",
+        fullPage: true,
+      });
+      console.log(
+        "PASS: authenticated Chromium MP4 playback and seek, 1080x1920. Synthetic engineering fixture only.",
+      );
+    } finally {
+      await browser.close();
+    }
+  }
+  await rm(join(process.cwd(), "private/reels", owner.workspaceId), {
+    recursive: true,
+    force: true,
+  });
   const rendered = await fetch(`${origin}/studio`, {
     headers: { Cookie: cookie },
   });
@@ -255,6 +368,10 @@ try {
     child.kill();
     await once(child, "exit");
   }
+  await rm(join(process.cwd(), "private/reels", owner.workspaceId), {
+    recursive: true,
+    force: true,
+  });
   const absolute = resolve(temp),
     prefix = resolve(tmpdir()) + sep;
   if (
