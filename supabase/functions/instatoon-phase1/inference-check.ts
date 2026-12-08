@@ -1,4 +1,4 @@
-// Fixed NVIDIA trial endpoint, registered secret references only. Never paid fallback.
+// Fixed NVIDIA endpoint and user-specified shared secret. Never paid/model/key fallback.
 const base = "https://tvckagbauogjbqrqoiey.supabase.co";
 type Model = {
   model_id: string;
@@ -39,7 +39,7 @@ export function createInferenceCheck({
     const credentials = models.map((m) => {
       let key: string | undefined;
       try {
-        key = getSecret(m.config?.secret_name || "")?.trim();
+        key = getSecret("NVIDIA_AI_API_KEY")?.trim();
       } catch {
         return { m, status: "secret_lookup_failed", key: "" };
       }
@@ -60,7 +60,7 @@ export function createInferenceCheck({
         credentials.map(async ({ m, key, status }) => {
           const result = {
             model: m.model_id,
-            secretName: m.config.secret_name,
+            secretName: "NVIDIA_AI_API_KEY",
             status,
             inferenceVerified: false,
           };
@@ -100,14 +100,19 @@ export function createInferenceCheck({
               };
             }
             const value = await r.json();
+            const message = value.choices?.[0]?.message?.content;
+            const outputCharacters =
+              typeof message === "string" ? message.trim().length : 0;
             return {
               ...result,
               status:
-                typeof value.choices?.[0]?.message?.content === "string"
+                outputCharacters > 0
                   ? "inference_succeeded"
-                  : "invalid_response",
-              inferenceVerified:
-                typeof value.choices?.[0]?.message?.content === "string",
+                  : value.choices?.[0]?.finish_reason === "length"
+                    ? "token_limit"
+                    : "invalid_response",
+              inferenceVerified: outputCharacters > 0,
+              outputCharacters,
               httpStatus: r.status,
             };
           } catch {
