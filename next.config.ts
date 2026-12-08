@@ -1,7 +1,33 @@
+import { execFileSync } from "node:child_process";
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
   poweredByHeader: false,
+  env: {
+    STUDIO_BUILD_REVISION: (() => {
+      try {
+        return execFileSync("git", ["rev-parse", "HEAD"], {
+          encoding: "utf8",
+        }).trim();
+      } catch {
+        return "";
+      }
+    })(),
+    STUDIO_BUILD_TIME: new Date().toISOString(),
+    STUDIO_BUILD_DIRTY: (() => {
+      try {
+        return String(
+          Boolean(
+            execFileSync("git", ["status", "--porcelain"], {
+              encoding: "utf8",
+            }).trim(),
+          ),
+        );
+      } catch {
+        return "unknown";
+      }
+    })(),
+  },
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   outputFileTracingExcludes: {
     "/*": ["./.local/**/*", "./private/**/*", "./artifacts/**/*"],

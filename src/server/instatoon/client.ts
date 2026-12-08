@@ -208,7 +208,7 @@ export class InstatoonClient {
           cache: "no-store",
           redirect: "error",
           signal: AbortSignal.timeout(
-            init.production ? 100_000 : init.diagnostic ? 30_000 : 10_000,
+            init.production ? 180_000 : init.diagnostic ? 30_000 : 10_000,
           ),
         },
       );
@@ -233,7 +233,7 @@ export class InstatoonClient {
         const { done, value } = await reader.read();
         if (done) break;
         length += value.length;
-        if (length > 2_097_152) {
+        if (length > (init.production ? 24_000_000 : 2_097_152)) {
           await reader.cancel();
           throw new StudioError("INSTATOON_RESPONSE_INVALID");
         }

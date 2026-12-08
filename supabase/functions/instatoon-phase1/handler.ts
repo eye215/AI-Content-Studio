@@ -213,7 +213,7 @@ export function createGateway({
     if (request.method !== "POST")
       return reply(405, { error: "post_required" });
     try {
-      const body = await readJson(request, 4096);
+      const body = await readJson(request, 12_000_000);
       if (
         !body ||
         typeof body.path !== "string" ||
@@ -233,8 +233,29 @@ export function createGateway({
         const p = body.payload;
         if (
           !p ||
-          !["test", "script"].includes(p.action) ||
-          Object.keys(p).some((k) => !["action", "episodeId"].includes(k))
+          ![
+            "test",
+            "storyboard",
+            "character_image",
+            "scene_video",
+            "character_qc",
+            "post",
+            "video_qc",
+          ].includes(p.action) ||
+          Object.keys(p).some(
+            (k) =>
+              ![
+                "action",
+                "episodeId",
+                "task",
+                "alternative",
+                "scene",
+                "reference",
+                "images",
+                "captions",
+                "contexts",
+              ].includes(k),
+          )
         )
           return reply(400, { error: "invalid_request" });
         return reply(200, await production(p));

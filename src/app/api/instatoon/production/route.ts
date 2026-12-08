@@ -17,7 +17,23 @@ import {
 export const runtime = "nodejs";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("plan"), episodeId: z.uuid() }).strict(),
-  z.object({ action: z.literal("test") }).strict(),
+  z
+    .object({
+      action: z.literal("test"),
+      task: z
+        .enum([
+          "script",
+          "character_image",
+          "character_qc",
+          "video_qc",
+          "post",
+          "ocr",
+          "safety",
+          "script_backup",
+        ])
+        .default("script"),
+    })
+    .strict(),
   z
     .object({
       action: z.literal("render"),
@@ -53,7 +69,9 @@ export async function POST(request: Request) {
       return json(value, status);
     };
     if (input.action === "test")
-      return await reply(await nvidiaProduction(client, identity, "test"));
+      return await reply(
+        await nvidiaProduction(client, identity, "test", { task: input.task }),
+      );
     if (input.action === "plan")
       return await reply(await loadPlan(client, identity, input.episodeId));
     await authenticated(async (tx, current) => {
