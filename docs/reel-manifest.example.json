@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "workspaceId": "00000000-0000-4000-8000-000000000001",
+  "channelId": "00000000-0000-4000-8000-000000000002",
+  "product": {
+    "id": "REPLACE_WITH_ACTUAL_PRODUCT_ID",
+    "url": "https://example.com/replace-product",
+    "affiliateUrl": "https://example.com/replace-real-affiliate-link",
+    "facts": [
+      {
+        "text": "검증한 상품 사실로 교체",
+        "evidenceUrl": "https://example.com/replace-fact-source"
+      }
+    ]
+  },
+  "source": {
+    "file": {
+      "path": "source.mp4",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "url": "https://example.com/replace-original-source",
+    "productId": "REPLACE_WITH_ACTUAL_PRODUCT_ID",
+    "match": {
+      "verified": false,
+      "reviewer": "REQUIRES_REAL_REVIEW",
+      "evidence": {
+        "path": "product-match.txt",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    },
+    "rights": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "version": 1,
+      "evidenceHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "state": "pending",
+      "commercialAllowed": false,
+      "editAllowed": false,
+      "redistributionAllowed": false,
+      "platforms": ["instagram"],
+      "territories": ["KR"],
+      "expiresAt": null,
+      "evidence": {
+        "path": "source-rights.txt",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "reviewer": "REQUIRES_REAL_REVIEW"
+    }
+  },
+  "narration": {
+    "file": {
+      "path": "voice.wav",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "transcript": "실제 녹음과 일치하는 한국어 대본으로 교체",
+    "rights": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "version": 1,
+      "evidenceHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "state": "pending",
+      "commercialAllowed": false,
+      "editAllowed": false,
+      "redistributionAllowed": false,
+      "platforms": ["instagram"],
+      "territories": ["KR"],
+      "expiresAt": null,
+      "evidence": {
+        "path": "voice-rights.txt",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "reviewer": "REQUIRES_REAL_REVIEW"
+    }
+  },
+  "brand": "발견.zip",
+  "title": "검증한 상품 제목으로 교체",
+  "disclosure": "광고 · 제휴 링크를 통한 구매 시 수수료를 받을 수 있습니다",
+  "timeline": {
+    "schemaVersion": 1,
+    "contentVersionId": "00000000-0000-4000-8000-000000000005",
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "durationMs": 15000,
+    "template": "product-discovery",
+    "clips": [
+      {
+        "assetId": "00000000-0000-4000-8000-000000000006",
+        "rightsRecordId": "00000000-0000-4000-8000-000000000003",
+        "inMs": 0,
+        "outMs": 15000,
+        "sourceDurationMs": 15000,
+        "speed": 1,
+        "kind": "real-footage"
+      }
+    ],
+    "narrationAssetId": "00000000-0000-4000-8000-000000000007",
+    "captions": [
+      {
+        "startMs": 0,
+        "endMs": 15000,
+        "text": "실제 발화 시각에 맞춘 자막으로 교체"
+      }
+    ]
+  }
+}

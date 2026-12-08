@@ -1,9 +1,29 @@
 # 개발 진행 상황
 
+2026-12-08: [인스타툰 실제 제작·다운로드 통합](INSTATOON-EXECUTION.md). 기존 EP.02로 24초 MP4를 생성·검증했다. 기본 벡터 작화/무음이며 NVIDIA AI 생성 완료가 아니다. Secrets 6개 형식 오류 및 비공개 자료 전송 승인 제약으로 AI 대본·참조 작화는 남아 있다. 자동 게시·새 인프라·운영 DB migration 없음.
+
+2026-12-06 추가: [첫 3개 영상 확인·수정 요청·재승인](REEL-REVIEW.md), Issue #55. 자연어 요청 저장과 수정본 계보/승인 구현. AI 자동 수정 및 실제 게시 완료는 아님.
+
+2026-12-06 후속: [콘셉트별 운영·추천 구현](CONCEPT-OPERATIONS.md). 상품 없는 해설형 렌더, 사이트 계정 매핑, YouTube 근거 기반 추천을 추가 개발 중이며 전체 자동 제작·게시 완료는 아니다.
+
+## 최우선 변경 — 2026-12-06 / Issue #50
+
+현재 작업 브랜치 `feat/issue-50-render`는 #49의 `2fe1c90` 위에 있다.
+**기존 아래 Phase별 기록은 이력이며, 다음 개발 순서는 #50이 우선한다.**
+권리/상품 일치 manifest → 실제 FFmpeg 렌더 → 인증된 영상 재생 및 Upload-Post
+읽기 전용 사전검사를 구현했다. 실상품 소스·권리·한국어 음성·제휴 링크는
+사용자 확인 결과 없음. 실제 쇼핑 릴스·게시·AI 제작·수익 전체 완료가 아니다.
+재현 명령과 차단 사유: [Issue #50 구현 기록](ISSUE-50.md).
+
 최종 갱신: 2026-12-04 KST (착수 2026-12-03). 기준 main: `ba01fc8`.
-현재 브랜치: `feat/phase-0-foundation`. **MVP 미완료. Phase 0 구현·로컬/원격 검증 완료, draft PR 검토 대기.**
+현재 브랜치: `feat/channels-policies`. **MVP 미완료. Phase 1 인증·채널 CRUD·정책 버전 구현.**
 
 - [Phase 0 draft PR #47](https://github.com/eye215/AI-Content-Studio/pull/47)
+- [Phase 1 인증 draft PR #48](https://github.com/eye215/AI-Content-Studio/pull/48) — #47 위에 쌓은 기능 PR.
+- [Phase 1 채널·정책 draft PR #49](https://github.com/eye215/AI-Content-Studio/pull/49) — #48 위에 쌓은 기능 PR.
+- [인증 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47145515644): 58 passed / 0 skipped.
+- [채널·정책 코드 25983b0 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47148268150): **68 passed / 0 skipped**,
+  실제 PostgreSQL 17.12 동시 수정/세션 폐기 포함. lint/secrets/typecheck/build/HTTP smoke 성공.
 - [코드 commit dfbd964 원격 CI 성공](https://github.com/eye215/AI-Content-Studio/actions/runs/47133959360)
 - 원격 Ubuntu/Node 24.22.3/PostgreSQL 17.12: **47 tests passed, 0 skipped**, lint/typecheck/build/HTTP smoke 성공.
 
@@ -17,7 +37,7 @@
 | 단계 | 상태 | 증거 / 다음 작업 |
 |---|---|---|
 | Phase 0 | 로컬·원격 검증 완료, PR #47 검토 대기 | #1–#5, 아래 테스트·ADR·DB schema |
-| Phase 1 | 미착수 | #6 인증·workspace → #7 채널 CRUD → 정책/계정 상태/캘린더 |
+| Phase 1 | 진행 중 | #6–#8 구현·검증; #9 브랜드 파일, #10 실제 계정 매핑, #11 캘린더 슬롯은 남음 |
 | Phase 2 | 미착수 | #12–#17 소재·권리·미디어 |
 | Phase 3 | 미착수 | #18–#27 실제 영상·한국어 음성·FFmpeg/Remotion/QC |
 | Phase 4 | 미착수 | #28–#33 버전 승인·큐·예약·게시 게이트 |
@@ -69,10 +89,47 @@ Compose 운영 복구 훈련은 미실행. Windows 클린 설치 재검증 중 �
 SWC 바이너리를 잠가 첫 `npm ci`가 EPERM으로 실패했다. 작업 서버를 종료한 후 재설치로 복구했다.
 라이브 서버 실행 중 dependency 디렉터리를 재설치하지 않는다.
 
+## Phase 1 관리자 인증 (#6)
+
+- `feat/workspace-auth`: 단일 운영자 CLI 초기화/교체, 실제 workspace/admin membership,
+  scrypt hash, 서명된 HttpOnly cookie, DB 세션 hash·폐기·RLS, 8시간 만료.
+- `/login`, 보호된 `/studio`, 로그인/로그아웃/세션 API. 모든 변경 요청의 정확한 Origin 확인,
+  세션·현재 membership/role을 데이터 transaction에서 확인. 인증 값/개인 정보 응답 제외.
+- 로컬 **53 tests passed / native PostgreSQL 5 skipped**, lint/secrets/typecheck/build 성공.
+  실제 production HTTP 로그인 실패/성공, 보호 화면, Origin 거부, 로그아웃 및 cookie replay 거부 통과.
+- HTTP 검사에서 API/화면 bundle별 PGlite 중복 연결을 발견하고 프로세스 전역 공유로 수정했다.
+  재검사 통과. 동적 인증 파일의 build tracing 경고도 해결하고 비공개 디렉터리 trace 제외를 추가했다.
+- 관리자 비밀번호는 Git 제외 로컬 파일에만 생성하며 콘솔에 출력하지 않는다.
+  저장/복구 및 단일 프로세스 rate limiter의 범위는 [AUTHENTICATION](AUTHENTICATION.md)에 기록했다.
+- 다중 관리자·SSO·공개 다중 인스턴스 인증, 향후 워커/스토리지 기능의 검증은 미완료다.
+
+## Phase 1 채널과 정책 (#7–#8)
+
+- 실제 DB 채널 생성/조회/수정/보관 API와 모바일·PC 관리자 폼.
+  생활용품 큐레이션 ‘발견.zip’ / 생활 정보 해설 ‘알아두는 생활’ 프리셋을 제공한다.
+- 콘셉트·타깃·언어·톤·키워드·금지 주제·색상·폰트 설정·템플릿·수익화·시간대·요일/시각 저장.
+  정책 변경은 새 row/version과 active pointer를 기록한다. 기존 content의 policy_id는 유지한다.
+- revision + SELECT FOR UPDATE로 동시 수정의 덮어쓰기를 거부(409). 생성/변경/보관을 같은
+  transaction에서 감사 기록으로 남긴다. viewer/교차 workspace/임의 게시 활성화 입력은 차단한다.
+- 보관 시 정책/콘텐츠/감사 기록을 보존하며 정책 수정은 차단한다. DELETE API는 없다.
+- 로컬 **62 passed / native PostgreSQL 6 skipped**. lint/secrets/typecheck/build와 production HTTP smoke 통과.
+  실제 HTTP로 두 채널 생성, 정책 v2/기록, stale edit 409, Origin 거부, DELETE 405를 검증했다.
+- 원격 Ubuntu/Node 24.22.3/PostgreSQL 17.12: **68 passed / 0 skipped**.
+  non-owner runtime 세션 폐기와 실제 동시 transaction의 행 잠금/409를 확인했다.
+- **실제 로컬 DB에 브라우저 UI로 두 콘셉트를 생성했다.** 모바일에서 발견.zip 정책 v2를 저장했고,
+  서버 종료·재시작 후 브라우저 reload에서도 두 채널과 v1/v2 보존을 확인했다. fixture 주입이 아니다.
+- 1440×900 / 390×844에서 가로 넘침 없음, 브라우저 console error 없음.
+  Git 제외 화면 증거: `artifacts/ui/phase1-desktop.jpg`, `artifacts/ui/phase1-mobile.jpg`.
+- #9의 로고/폰트 파일 업로드·권리/비공개 저장, #10의 OAuth 대상 식별·활성화·만료 흐름,
+  #11의 예약 캘린더/DST·중복 슬롯은 미구현이다. 현재 시간/요일 설정은 예약이나 작업을 만들지 않는다.
+- 정책 참조 보존은 실제 DB로 검사했으나, 실제 승인된 렌더·게시와의 전체 회귀는 Phase 3–5 이후 필요하다.
+  SNS 연결은 미연결/등록 미검증으로 표시하며 성공·조회수·수익을 만들지 않는다.
+
 ## 테스트 계획과 구별
 
-현재의 자동 검사는 Phase 0 보안·도메인 **기반 계약** 검사다. T01–T28 전체 기능을 완료했다는 뜻이 아니다.
-합성 두 콘셉트 SQL fixture는 T01의 실제 관리자 UI 생성 인수가 아니며, manifest 검증은 T10의 MP4가 아니다.
+현재의 자동 검사는 Phase 0 기반 계약과 Phase 1 인증·채널 기능을 검증한다. T01–T28 전체 기능을 완료했다는 뜻이 아니다.
+Phase 0의 합성 SQL fixture는 T01 증거로 사용하지 않았다. 현재 T01 채널 생성·재시작 보존은
+Phase 1 실제 관리자 UI/DB로 확인했다. manifest 검증은 T10의 MP4가 아니다.
 실제 렌더/QC/검수/예약/게시/분석에 맞는 기능별 회귀는 후속 Phase에 추가해야 한다.
 
 ## 비용·연동·MVP 인수 게이트
@@ -82,7 +139,7 @@ Facebook 게시 요청 없음, 기존 SNS 계정 변경 없음. 미설정/실패
 
 | MVP 항목 | 상태 / 필요한 증거 |
 |---|---|
-| 서로 다른 2개 콘셉트 관리자 생성 | 미완료; Phase 1 실제 DB CRUD 필요 |
+| 서로 다른 2개 콘셉트 관리자 생성 | 완료; 실제 UI 생성·모바일 정책 수정·서버 재시작 보존 확인 |
 | 권리 확인된 실제 영상 소스 | 미제공·미검증; 원본과 상업/편집/배포/플랫폼 권리 증빙 필요 |
 | 한국어 음성·자막·고품질 9:16 MP4 2개 | 미완료; Phase 3 렌더 엔진·실제 footage·품질 검수 필요 |
 | 실계정 연결과 승인 게시 | 미완료; OAuth identity·권한 확인과 구체적인 영상/계정/문구/공개범위 승인 필요 |
@@ -93,9 +150,9 @@ Facebook 게시 요청 없음, 기존 SNS 계정 변경 없음. 미설정/실패
 ## 다음 PR 순서
 
 1. Phase 0 foundation PR #47 검토. 원격 CI는 통과했으며 draft를 자동 병합하지 않음.
-2. #6 관리자 세션/CSRF/workspace 인증을 기능 브랜치로 구현.
-3. #7–#8 실제 채널 생성·정책 버전, #10 미연결 상태/대상 매핑. 두 콘셉트를 UI에서 저장·회귀.
-4. ROADMAP의 선행 조건에 따라 소재·실제 영상·검수·공식 API·실측 분석 순으로 진행.
+2. #48 인증 PR 및 그 위의 채널/정책 기능 PR 검토. 자동 병합하지 않음.
+3. #9 브랜드 비공개 자산/업로드 제한 → #10 계정 매핑 상태 → #11 캘린더 슬롯·시간대 회귀.
+4. Phase 1 잔여 기능 후 소재·권리·실제 영상·검수·공식 API·실측 분석 순으로 진행.
 
 현재 로컬 기능 개발에는 추가 로그인 요청이 필요하지 않다. 미디어 권리 증빙,
 실계정 OAuth 인증, 실제 게시 승인은 해당 기능이 준비된 최종 단계에서만 요청한다.

@@ -1,6 +1,13 @@
 # MVP 작업 목록과 의존성
 
+2026-12-06: **Issue #50 우선**. Phase 1 UI 확장보다 실상품 권리 manifest와 FFmpeg 렌더를 진행한다. [실행 상태](ISSUE-50.md). 아래 기존 작업과 의존성은 유지한다.
+
 기준: docs/IMPLEMENTATION_PLAN.md. MVP는 Phase 0–6, Phase 7–8은 후속 범위다.
+
+2026-12-04: Phase 0 [#47](https://github.com/eye215/AI-Content-Studio/pull/47),
+인증 [#48](https://github.com/eye215/AI-Content-Studio/pull/48), 채널/정책
+[#49](https://github.com/eye215/AI-Content-Studio/pull/49)는 검증된 draft PR이다.
+병합 순서는 #47 → #48 → #49. Phase 1 잔여 #9–#11은 후속이며 상세 증거는 [STATUS](STATUS.md) 참조.
 
 ## 진행 규칙
 

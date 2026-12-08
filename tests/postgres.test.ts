@@ -1,12 +1,25 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { escapeLiteral } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { channelPresets } from "../src/domain/channel";
+import { newOwner, provisionWorkspace } from "../src/server/auth/owner";
+import {
+  createSession,
+  revokeSession,
+  withSession,
+} from "../src/server/auth/session";
+import {
+  createChannel,
+  getChannel,
+  revisePolicy,
+} from "../src/server/channels";
 import {
   type Database,
   openPostgres,
   withWorkspace,
 } from "../src/server/db/database";
 import { fixtureSql, migrate } from "../src/server/db/migrations";
+import { decideReview, reviewHistory } from "../src/server/reels/reviews";
 
 // CI's disposable PostgreSQL service only; no production DB is ever inferred.
 const url = process.env.STUDIO_TEST_DATABASE_URL;
@@ -87,6 +100,101 @@ describe.skipIf(!url)("native PostgreSQL runtime integration", () => {
     ).rejects.toThrow(/permission denied/);
     await expect(
       runtime.query("SELECT * FROM studio_migrations.applied"),
+    ).rejects.toThrow(/permission denied/);
+  });
+  it("the non-owner login persists and revokes an actual operator session", async () => {
+    const owner = await newOwner(randomBytes(24).toString("base64url"));
+    await provisionWorkspace(admin, owner, "Native session workspace");
+    const env = {
+      STUDIO_SESSION_SECRET: randomBytes(32).toString("base64url"),
+      STUDIO_ORIGIN: "https://studio.example",
+    };
+    const { token } = await createSession(runtime, owner, env);
+    expect(
+      await withSession(runtime, token, owner, async (_tx, id) => id.role, env),
+    ).toBe("admin");
+    await withSession(runtime, token, owner, revokeSession, env);
+    await expect(
+      withSession(runtime, token, owner, async () => true, env),
+    ).rejects.toThrow("UNAUTHENTICATED");
+  });
+  it("serializes concurrent policy edits using real PostgreSQL row locks", async () => {
+    const owner = await newOwner(randomBytes(24).toString("base64url"));
+    await provisionWorkspace(admin, owner, "Native channel workspace");
+    const identity = {
+      ...owner,
+      role: "admin" as const,
+      sessionId: randomUUID(),
+    };
+    const channel = await withWorkspace(runtime, identity, (tx) =>
+      createChannel(tx, identity, {
+        name: channelPresets[0].name,
+        policy: channelPresets[0].policy,
+      }),
+    );
+    const input = { expectedRevision: 1, policy: channelPresets[1].policy };
+    const results = await Promise.allSettled([
+      withWorkspace(runtime, identity, (tx) =>
+        revisePolicy(tx, identity, channel.id, input),
+      ),
+      withWorkspace(runtime, identity, (tx) =>
+        revisePolicy(tx, identity, channel.id, input),
+      ),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(
+      (results.find((r) => r.status === "rejected") as PromiseRejectedResult)
+        .reason.message,
+    ).toBe("CONFLICT");
+    expect(
+      (
+        await withWorkspace(runtime, identity, (tx) =>
+          getChannel(tx, channel.id),
+        )
+      ).activePolicy?.version,
+    ).toBe(2);
+  });
+  it("serializes review decisions and grants append-only event writes to the runtime login", async () => {
+    const owner = await newOwner(randomBytes(24).toString("base64url"));
+    await provisionWorkspace(admin, owner, "Native reviews");
+    const identity = {
+      ...owner,
+      role: "admin" as const,
+      sessionId: randomUUID(),
+    };
+    const channel = await withWorkspace(runtime, identity, (tx) =>
+      createChannel(tx, identity, {
+        name: "Reviews",
+        policy: channelPresets[0].policy,
+      }),
+    );
+    const artifact = {
+      workspaceId: owner.workspaceId,
+      channelId: channel.id,
+      renderKey: randomBytes(32).toString("hex"),
+      videoHash: randomBytes(32).toString("hex"),
+      parentKey: null,
+    };
+    const decide = () =>
+      withWorkspace(runtime, identity, (tx) =>
+        decideReview(tx, identity, artifact, {
+          action: "approve",
+          watched: true,
+          expectedRevision: 0,
+        }),
+      );
+    const results = await Promise.allSettled([decide(), decide()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(
+      await withWorkspace(runtime, identity, (tx) =>
+        reviewHistory(tx, channel.id, artifact.renderKey),
+      ),
+    ).toHaveLength(1);
+    await expect(
+      withWorkspace(runtime, identity, (tx) =>
+        tx.query("UPDATE studio.reel_review_events SET feedback='changed'"),
+      ),
     ).rejects.toThrow(/permission denied/);
   });
 });
