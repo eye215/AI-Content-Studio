@@ -101,14 +101,14 @@ export async function renderReel(
       m.narration.file,
       m.source.rights.evidence,
       m.narration.rights.evidence,
-      m.source.match.evidence,
+      ...(m.source.match ? [m.source.match.evidence] : []),
     ];
     const names = [
       "source.media",
       "voice.media",
       "source-rights",
       "voice-rights",
-      "product-match",
+      ...(m.source.match ? ["product-match"] : []),
     ];
     for (let i = 0; i < files.length; i++) {
       const path = await privateFile(inputRoot, files[i].path);

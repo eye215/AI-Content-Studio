@@ -33,6 +33,19 @@ export const reelSchema = z
     schemaVersion: z.literal(1),
     workspaceId: z.uuid(),
     channelId: z.uuid(),
+    concept: z.enum(["shopping", "commentary"]).default("shopping"),
+    editorial: z
+      .object({
+        thesis: z.string().min(20).max(2000),
+        facts: z
+          .array(
+            z.object({ text: z.string().min(1), evidenceUrl: https }).strict(),
+          )
+          .min(1),
+        originalContribution: z.string().min(20).max(2000),
+      })
+      .strict()
+      .optional(),
     product: z
       .object({
         id: z.string().min(1),
@@ -44,19 +57,21 @@ export const reelSchema = z
           )
           .min(1),
       })
-      .strict(),
+      .strict()
+      .optional(),
     source: z
       .object({
         file,
         url: https,
-        productId: z.string().min(1),
+        productId: z.string().min(1).optional(),
         match: z
           .object({
             verified: z.boolean(),
             reviewer: z.string().min(1),
             evidence: file,
           })
-          .strict(),
+          .strict()
+          .optional(),
         rights: grant,
       })
       .strict(),
@@ -65,17 +80,34 @@ export const reelSchema = z
       .strict(),
     brand: z.string().min(1).max(24),
     title: z.string().min(1).max(42),
-    disclosure: z.literal(
-      "광고 · 제휴 링크를 통한 구매 시 수수료를 받을 수 있습니다",
-    ),
+    disclosure: z.string().max(160),
     timeline: renderManifestSchema,
   })
   .strict()
   .superRefine((m, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
     if (m.timeline.durationMs > 30000) fail("DURATION_OVER_30_SECONDS");
-    if (m.source.productId !== m.product.id || !m.source.match.verified)
-      fail("PRODUCT_MATCH_NOT_VERIFIED");
+    if (m.concept === "shopping") {
+      if (
+        !m.product ||
+        m.source.productId !== m.product.id ||
+        !m.source.match?.verified
+      )
+        fail("PRODUCT_MATCH_NOT_VERIFIED");
+      if (
+        m.disclosure !==
+        "광고 · 제휴 링크를 통한 구매 시 수수료를 받을 수 있습니다"
+      )
+        fail("AFFILIATE_DISCLOSURE_REQUIRED");
+      if (m.timeline.template !== "product-discovery")
+        fail("TEMPLATE_CONCEPT_MISMATCH");
+    } else {
+      if (!m.editorial) fail("ORIGINAL_COMMENTARY_REQUIRED");
+      if (m.product || m.source.productId || m.source.match)
+        fail("COMMENTARY_PRODUCT_FIELDS_NOT_ALLOWED");
+      if (m.timeline.template !== "educational-explainer")
+        fail("TEMPLATE_CONCEPT_MISMATCH");
+    }
     if (
       m.timeline.clips.some(
         (c) => c.rightsRecordId !== m.source.rights.id || c.speed !== 1,

@@ -197,6 +197,32 @@ it.runIf(process.env.REEL_INTEGRATION === "1")(
     m.narration.file.sha256 = await sha256(join(root, "voice.wav"));
     const result = await renderReel(m, root, join(root, "output"));
     expect(result.status).toBe("rendered");
+    const editorialRender = await renderReel(
+      {
+        ...m,
+        concept: "commentary",
+        product: undefined,
+        source: { ...m.source, productId: undefined, match: undefined },
+        disclosure: "",
+        editorial: {
+          thesis:
+            "생활 속 원리를 출처와 함께 설명하는 한국어 해설 테스트입니다.",
+          originalContribution:
+            "원본에서 확인한 내용을 독창적인 비교와 해설로 전달합니다.",
+          facts: [
+            {
+              text: "테스트 사실",
+              evidenceUrl: "https://example.com/evidence",
+            },
+          ],
+        },
+        timeline: { ...m.timeline, template: "educational-explainer" },
+      },
+      root,
+      join(root, "output"),
+    );
+    expect(editorialRender.status).toBe("rendered");
+
     expect(result.publication.status).toBe("blocked");
     await expect(renderReel(m, root, join(root, "output"))).rejects.toThrow(
       "RENDER_EXISTS_OR_IN_PROGRESS",
@@ -214,3 +240,31 @@ it.runIf(process.env.REEL_INTEGRATION === "1")(
   },
   180_000,
 );
+
+it("allows commentary without a product or affiliate link but requires original editorial evidence", () => {
+  const m = input();
+  const commentary = {
+    ...m,
+    concept: "commentary",
+    product: undefined,
+    source: { ...m.source, productId: undefined, match: undefined },
+    disclosure: "",
+    editorial: {
+      thesis:
+        "일상 도구의 원리를 근거와 함께 설명하는 독창적인 한국어 해설입니다.",
+      originalContribution:
+        "원본 장면의 동작을 분석하고 별도의 비교와 설명을 덧붙입니다.",
+      facts: [
+        { text: "검증할 사실", evidenceUrl: "https://example.com/evidence" },
+      ],
+    },
+    timeline: { ...m.timeline, template: "educational-explainer" },
+  };
+  expect(reelSchema.safeParse(commentary).success).toBe(true);
+  expect(
+    reelSchema.safeParse({ ...commentary, editorial: undefined }).success,
+  ).toBe(false);
+  expect(reelSchema.safeParse({ ...m, product: undefined }).success).toBe(
+    false,
+  );
+});

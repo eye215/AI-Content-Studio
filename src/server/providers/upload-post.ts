@@ -77,35 +77,90 @@ export function inspectUploadPost(
 export async function uploadPostPreflight(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ) {
-  const key = env.UPLOAD_POST_API_KEY;
-  if (!key) throw new StudioError("UPLOAD_POST_CREDENTIALS_MISSING");
-  const get = async (path: string) => {
-    try {
-      const response = await fetch(
-        `https://api.upload-post.com/api/uploadposts/${path}`,
-        {
-          headers: { Authorization: `Apikey ${key}` },
-          signal: AbortSignal.timeout(15000),
-          redirect: "error",
-          cache: "no-store",
-        },
-      );
-      if (!response.ok)
-        throw new StudioError(
-          response.status === 401
-            ? "UPLOAD_POST_AUTH_FAILED"
-            : "UPLOAD_POST_UNAVAILABLE",
-        );
-      return await response.json();
-    } catch (e) {
-      if (e instanceof StudioError) throw e;
-      throw new StudioError("UPLOAD_POST_UNAVAILABLE");
-    }
-  };
-  const [account, profiles] = await Promise.all([get("me"), get("users")]);
+  const { account, profiles } = await uploadPostSnapshot(env);
   return inspectUploadPost(account, profiles, {
     profile: env.UPLOAD_POST_PROFILE ?? "default",
     handle: env.UPLOAD_POST_INSTAGRAM_HANDLE ?? "balgyeon_zip",
     externalId: env.UPLOAD_POST_INSTAGRAM_ID ?? "",
   });
+}
+
+export async function uploadPostRequest(
+  path: "me" | "users" | "users/generate-jwt",
+  body?: unknown,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  const key = env.UPLOAD_POST_API_KEY;
+  if (!key) throw new StudioError("UPLOAD_POST_CREDENTIALS_MISSING");
+  try {
+    const r = await fetch(
+      `https://api.upload-post.com/api/uploadposts/${path}`,
+      {
+        method: body ? "POST" : "GET",
+        headers: {
+          Authorization: `Apikey ${key}`,
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(15000),
+        redirect: "error",
+        cache: "no-store",
+      },
+    );
+    if (!r.ok)
+      throw new StudioError(
+        r.status === 401
+          ? "UPLOAD_POST_AUTH_FAILED"
+          : "UPLOAD_POST_UNAVAILABLE",
+      );
+    return await r.json();
+  } catch (e) {
+    if (e instanceof StudioError) throw e;
+    throw new StudioError("UPLOAD_POST_UNAVAILABLE");
+  }
+}
+export async function uploadPostSnapshot(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  const [account, profiles] = await Promise.all([
+    uploadPostRequest("me", undefined, env),
+    uploadPostRequest("users", undefined, env),
+  ]);
+  return { account, profiles };
+}
+export function destinations(input: unknown) {
+  const parsed = profilesSchema.safeParse(input);
+  if (!parsed.success) throw new StudioError("UPLOAD_POST_RESPONSE_INVALID");
+  return parsed.data.profiles.map((p) => {
+    const ig = instagramSchema.safeParse(p.social_accounts.instagram);
+    return {
+      profile: p.username,
+      provider: "instagram" as const,
+      handle: ig.success ? ig.data.handle : null,
+      externalId: ig.success ? (ig.data.username ?? null) : null,
+      connected: ig.success && !ig.data.reauth_required && !p.blocked,
+      blocked: p.blocked,
+    };
+  });
+}
+export async function connectionLink(profile: string) {
+  const response = z
+    .object({ success: z.literal(true), access_url: z.url() })
+    .safeParse(
+      await uploadPostRequest("users/generate-jwt", {
+        username: profile,
+        preserve_settings: true,
+        platforms: ["instagram"],
+      }),
+    );
+  if (!response.success) throw new StudioError("UPLOAD_POST_RESPONSE_INVALID");
+  const url = new URL(response.data.access_url);
+  if (
+    url.username ||
+    url.password ||
+    url.origin !== "https://app.upload-post.com" ||
+    url.pathname !== "/connect"
+  )
+    throw new StudioError("UPLOAD_POST_RESPONSE_INVALID");
+  return response.data.access_url;
 }
