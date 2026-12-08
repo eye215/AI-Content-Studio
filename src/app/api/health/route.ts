@@ -19,7 +19,33 @@ export async function GET() {
       },
       { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } },
     );
-  } catch {
+  } catch (error) {
+    const failure = error as {
+      code?: unknown;
+      name?: unknown;
+      message?: unknown;
+    };
+    const message = typeof failure?.message === "string" ? failure.message : "";
+    console.error("studio_health_failure", {
+      code:
+        typeof failure?.code === "string" &&
+        /^[A-Z0-9_]{1,60}$/.test(failure.code)
+          ? failure.code
+          : "UNKNOWN",
+      reason: [
+        "timeout",
+        "certificate",
+        "TLS",
+        "SSL",
+        "password",
+        "Tenant",
+        "connect",
+        "I/O",
+        "not implemented",
+        "permission",
+        "SASL",
+      ].filter((word) => message.toLowerCase().includes(word.toLowerCase())),
+    });
     return NextResponse.json(
       { status: "unavailable", phase: 1, publishEnabled: false },
       { status: 503, headers: { "Cache-Control": "no-store" } },
