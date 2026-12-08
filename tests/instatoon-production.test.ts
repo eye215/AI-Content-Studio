@@ -86,6 +86,7 @@ describe("instatoon production", () => {
           {
             model_id: "test-model",
             purpose: "script",
+            verified_free: true,
             config: { secret_name: "TEST" },
           },
         ]);
@@ -115,6 +116,7 @@ it("tests real inference contract with a synthetic prompt and never retries a fa
           {
             model_id: "test/model",
             purpose: "script",
+            verified_free: true,
             config: { secret_name: "TEST" },
           },
         ]);

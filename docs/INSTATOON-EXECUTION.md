@@ -39,6 +39,37 @@ MP4 범위 요청과 다운로드, 게시글은 기존 인증된 미디어 경�
 
 ## NVIDIA 실제 결과 및 차단
 
+### 공용 Secret 확인 — 09:40 UTC 후속
+
+사용자가 지정한 `NVIDIA_AI_API_KEY`를 서버에서 직접 참조하도록 수정했다.
+모델별 config.secret_name 및 기존 nvidia-diagnostics는 변경하지 않았다.
+공용 Secret이 없거나 유효하지 않으면 중단하며 다른 키/모델로 자동 전환하지 않는다.
+앞선 6개 형식 오류는 기존 모델별 Secret 참조의 결과였다. 공용 키 교체가 필요하다는 뜻이 아니다.
+
+운영 gateway v8의 고정 합성 문장 테스트 결과:
+
+- Nemotron 3.5 Bolt E4B: HTTP 200, 실제 응답 2글자, 추론 성공.
+- Lightning / Super VL / Nano Omni: HTTP 200으로 인증·호출은 정상,
+  16토큰 진단 한도 도달로 최종 텍스트 없음. `token_limit`이며 추론 완료로 집계하지 않음.
+- Content Safety: chat completion 경로 HTTP 404. 지원 경로 확인이 필요함.
+- Cosmos / Parse / backup 목적 모델: 범용 chat 모델로 임의 호출하지 않음.
+
+키 값과 원본 응답을 출력하지 않았다. 실제 에피소드·캐릭터 정보는 전송하지 않았다.
+공용 키 정상 동작은 이미지 생성이나 비공개 대본 생성 승인, 무료 운영 검증을 뜻하지 않는다.
+후보 대본 함수는 계속 미배포이며 모델 활성화/DB/버킷 공개 설정도 바꾸지 않았다.
+새 자동 테스트 5개는 공용 이름 참조, 다른 키 대체 금지, 값 비노출, 빈 200 응답 성공 오인 방지를 검증한다.
+
+### 무료 모델만 사용 — 후속 지시 반영
+
+운영 gateway v9와 후보 함수 모두 `verified_free === true`인 모델만 호출한다.
+false/누락인 모델은 Secret 조회와 NVIDIA 호출 전에 `free_model_not_verified`로 중단한다.
+무료 여부를 임의로 true로 바꾸지 않는다. 현재 등록 8개 모두 verified_free=false이므로
+추가 추론 호출은 차단 상태다. 위 Bolt 성공은 이 후속 제한 적용 전의 실제 호출 이력이다.
+동일한 공용 키 참조를 유지하며 유료 모델·다른 키 자동 전환은 없다.
+이 조건의 두 함수 회귀 테스트 2개도 실패 재현 후 통과했다.
+
+### 이전 조사 이력 (공용 Secret 지정 전)
+
 등록 8개 모두 enabled=false / verified_free=false를 유지했다.
 기존 `nvidia-diagnostics`는 키별 모델 카탈로그 GET만 수행한다. 추론 검증이 아니다.
 실제 결과는 카탈로그 2개 HTTP 200, 나머지 6개 connection_error였다.

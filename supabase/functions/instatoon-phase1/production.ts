@@ -1,8 +1,9 @@
-// Fixed NVIDIA trial endpoint, registered secret references only. Never paid fallback.
+// Fixed NVIDIA endpoint and user-specified shared secret. Never paid/model/key fallback.
 const base = "https://tvckagbauogjbqrqoiey.supabase.co";
 type Model = {
   model_id: string;
   purpose: string;
+  verified_free?: boolean;
   config: { secret_name?: string };
   endpoint: string | null;
 };
@@ -30,16 +31,18 @@ export function createProductionProvider({
     let models: Model[];
     try {
       models = (await read(
-        "/rest/v1/ai_models?select=model_id,purpose,config,endpoint&provider=eq.nvidia",
+        "/rest/v1/ai_models?select=model_id,purpose,verified_free,config,endpoint&provider=eq.nvidia",
       )) as Model[];
     } catch {
       return { status: "source_unavailable" };
     }
     if (!Array.isArray(models)) return { status: "source_unavailable" };
     const credentials = models.map((m) => {
+      if (m.verified_free !== true)
+        return { m, status: "free_model_not_verified", key: "" };
       let key: string | undefined;
       try {
-        key = getSecret(m.config?.secret_name || "")?.trim();
+        key = getSecret("NVIDIA_AI_API_KEY")?.trim();
       } catch {
         return { m, status: "secret_lookup_failed", key: "" };
       }
@@ -60,7 +63,7 @@ export function createProductionProvider({
         credentials.map(async ({ m, key, status }) => {
           const result = {
             model: m.model_id,
-            secretName: m.config.secret_name,
+            secretName: "NVIDIA_AI_API_KEY",
             status,
             inferenceVerified: false,
           };
@@ -100,14 +103,19 @@ export function createProductionProvider({
               };
             }
             const value = await r.json();
+            const message = value.choices?.[0]?.message?.content;
+            const outputCharacters =
+              typeof message === "string" ? message.trim().length : 0;
             return {
               ...result,
               status:
-                typeof value.choices?.[0]?.message?.content === "string"
+                outputCharacters > 0
                   ? "inference_succeeded"
-                  : "invalid_response",
-              inferenceVerified:
-                typeof value.choices?.[0]?.message?.content === "string",
+                  : value.choices?.[0]?.finish_reason === "length"
+                    ? "token_limit"
+                    : "invalid_response",
+              inferenceVerified: outputCharacters > 0,
+              outputCharacters,
               httpStatus: r.status,
             };
           } catch {
