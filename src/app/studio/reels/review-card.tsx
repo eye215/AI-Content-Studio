@@ -96,6 +96,27 @@ export default function ReviewCard({
       >
         <track kind="captions" />
       </video>
+      {reel.artwork === "built-in-vector" && (
+        <p>
+          기본 벡터 작화 · 무음 · NVIDIA 생성 이미지 아님 ·{" "}
+          <a
+            href={`/api/reels/${reel.channelId}/${reel.id}?file=post&download=1`}
+          >
+            게시글 TXT 다운로드
+          </a>
+        </p>
+      )}
+      <p>
+        <a href={`/api/reels/${reel.channelId}/${reel.id}?download=1`}>
+          MP4 다운로드
+        </a>{" "}
+        ·{" "}
+        <a
+          href={`/api/reels/${reel.channelId}/${reel.id}?file=storyboard&download=1`}
+        >
+          제작 정보 다운로드
+        </a>
+      </p>
       <p>
         {reel.durationMs / 1000}초 ·{" "}
         {review

@@ -11,6 +11,91 @@
   background: var(--bg);
   font-synthesis: none;
 }
+.content-type-nav,
+.instatoon-tabs,
+.instatoon-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0;
+}
+:where(.content-type-nav) a {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+:where(.content-type-nav a)[aria-current="page"] {
+  background: var(--mint);
+  border-color: var(--teal);
+}
+.instatoon-search {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  margin: 20px 0;
+}
+.instatoon-search label {
+  flex: 1;
+}
+.instatoon-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+  gap: 20px;
+}
+.instatoon-list {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+.instatoon-item {
+  display: grid;
+  gap: 8px;
+}
+:where(.instatoon-item) button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.instatoon-detail {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  min-width: 0;
+}
+.instatoon-detail dt {
+  font-weight: bold;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+.instatoon-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.instatoon-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.instatoon-diagnostic-results {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .instatoon-grid {
+    grid-template-columns: 1fr;
+  }
+  .instatoon-search {
+    flex-wrap: wrap;
+  }
+  :where(.content-type-nav) a {
+    width: 100%;
+  }
+  .instatoon-tabs button {
+    flex: 1 1 120px;
+  }
+}
 * {
   box-sizing: border-box;
 }
@@ -904,4 +989,30 @@ footer {
 }
 .review-actions input {
   width: auto;
+}
+
+.instatoon-producer {
+  margin-block: 2rem;
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+.instatoon-producer label {
+  display: block;
+  margin-top: 1rem;
+}
+.instatoon-producer select,
+.instatoon-producer textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-block: 0.5rem;
+}
+.instatoon-producer button {
+  margin-block: 0.5rem;
+}
+.toon-scenes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 1rem;
 }

@@ -26,7 +26,10 @@
     "db:fixture": "tsx scripts/database.ts fixture",
     "db:bootstrap": "tsx scripts/database.ts bootstrap",
     "reel": "tsx scripts/reel.ts",
-    "upload-post:check": "tsx scripts/upload-post.ts"
+    "upload-post:check": "tsx scripts/upload-post.ts",
+    "instatoon:verify": "tsx scripts/instatoon.ts",
+    "instatoon:gateway": "tsx scripts/instatoon-gateway.ts",
+    "instatoon:produce": "tsx scripts/instatoon-produce.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",

@@ -13,6 +13,7 @@ export const receiptSchema = z.object({
   durationMs: z.number(),
   createdAt: z.string(),
   humanReview: z.literal("pending"),
+  artwork: z.literal("built-in-vector").optional(),
 });
 export type Receipt = z.infer<typeof receiptSchema>;
 export function reelDirectory(

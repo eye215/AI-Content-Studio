@@ -11,7 +11,7 @@ const files = execFileSync(
 const forbiddenFile =
   /(^|\/)(?:\.env(?:\.(?!example$).+)?)$|\.(?:pem|key|mp4|mov|wav|mp3|sqlite3?)$/i;
 const assignment =
-  /(?:access_token|refresh_token|client_secret|api_key|STUDIO_SESSION_SECRET|STUDIO_ENCRYPTION_KEY)\s*[=:]\s*["']?([A-Za-z0-9_./+~-]{24,})/gi;
+  /(?:access_token|refresh_token|client_secret|api_key|STUDIO_SESSION_SECRET|STUDIO_ENCRYPTION_KEY|INSTATOON_SUPABASE_SERVER_KEY|INSTATOON_SUPABASE_BRIDGE_TOKEN)\s*[=:]\s*["']?([A-Za-z0-9_./+~-]{24,})/gi;
 const failures: string[] = [];
 for (const file of files) {
   if (

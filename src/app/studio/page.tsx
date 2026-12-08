@@ -4,6 +4,7 @@ import { authenticated } from "../../server/auth/request";
 import { type Channel, listChannels } from "../../server/channels";
 import { StudioError } from "../../server/errors";
 import ChannelManager from "./channel-manager";
+import ContentTypeNav from "./content-type-nav";
 import LogoutButton from "./logout-button";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,7 @@ export default async function StudioPage() {
         </div>
         <LogoutButton />
       </header>
+      <ContentTypeNav />
       <Link href="/studio/reels">영상 보기 · 수정 요청</Link>
       <Link href="/studio/operations">소재 추천 · 계정 연결</Link>
       <ChannelManager initialChannels={channels} canWrite={canWrite} />

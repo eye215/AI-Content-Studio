@@ -59,6 +59,9 @@ const child = spawn(
       NEXT_TELEMETRY_DISABLED: "1",
       UPLOAD_POST_API_KEY: "",
       YOUTUBE_API_KEY: "",
+      INSTATOON_SUPABASE_SERVER_KEY: "",
+      INSTATOON_SUPABASE_BRIDGE_TOKEN: "",
+      INSTATOON_WORKSPACE_ID: "",
     },
   },
 );
@@ -89,6 +92,12 @@ try {
     publishEnabled: false,
   });
   assert.equal(health.headers.get("cache-control"), "no-store");
+  const toonAnonymous = await fetch(`${origin}/api/instatoon/production`, {
+    method: "POST",
+    headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "test" }),
+  });
+  assert.equal(toonAnonymous.status, 401);
   const page = await fetch(origin);
   const html = await page.text();
   assert.equal(page.status, 200);
@@ -140,11 +149,47 @@ try {
     `workspace absent; headings: ${privateHtml.match(/<h[12][^>]*>.*?<\/h[12]>/g)?.join(" | ")}`,
   );
   assert.equal((await fetch(`${origin}/api/channels`)).status, 401);
+  assert.equal((await fetch(`${origin}/api/instatoon`)).status, 401);
+  assert.equal(
+    (await fetch(`${origin}/studio/instatoon`, { redirect: "manual" })).status,
+    307,
+  );
   const headers = {
     Cookie: cookie,
     Origin: origin,
     "Content-Type": "application/json",
   };
+  const instatoon = await fetch(`${origin}/studio/instatoon`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(instatoon.status, 200);
+  const instatoonHtml = await instatoon.text();
+  assert(instatoonHtml.includes("다 잘하고 싶은데요"));
+  assert(instatoonHtml.includes("실제 데이터 연결 대기"));
+  assert(!instatoonHtml.includes("조회 결과 66개"));
+  const missingInstatoon = await fetch(`${origin}/api/instatoon`, {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(missingInstatoon.status, 503);
+  assert.equal(
+    (await missingInstatoon.json()).error.code,
+    "INSTATOON_NOT_CONFIGURED",
+  );
+  assert.equal(
+    (await fetch(`${origin}/api/instatoon`, { method: "DELETE", headers }))
+      .status,
+    405,
+  );
+  assert.equal(
+    (
+      await fetch(`${origin}/api/instatoon/diagnostics`, {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify({ modelId: "fake-model" }),
+      })
+    ).status,
+    403,
+  );
   const saved = [];
   for (const preset of channelPresets) {
     const result = await fetch(`${origin}/api/channels`, {

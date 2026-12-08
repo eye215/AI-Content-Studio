@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { StudioError } from "../errors";
+import { verifyToonArtifact } from "../instatoon/production";
 import { privateFile } from "./files";
 import { receiptSchema, reelDirectory } from "./library";
 import { reelSchema } from "./manifest";
@@ -25,9 +26,10 @@ export async function loadReviewArtifact(
   const path = async (name: string) =>
     privateFile(root, join(workspaceId, channelId, renderKey, name));
   try {
-    const m = reelSchema.parse(
-      JSON.parse(await readFile(await path("manifest.json"), "utf8")),
-    );
+    const raw = JSON.parse(await readFile(await path("manifest.json"), "utf8"));
+    if (raw?.schemaVersion === 2 && raw?.concept === "instatoon")
+      return await verifyToonArtifact(workspaceId, channelId, renderKey, root);
+    const m = reelSchema.parse(raw);
     const r = receiptSchema.parse(
       JSON.parse(await readFile(await path("receipt.json"), "utf8")),
     );
