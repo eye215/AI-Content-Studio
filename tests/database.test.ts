@@ -33,9 +33,9 @@ describe("actual PostgreSQL schema and runtime role", () => {
   it("applies once and safely re-applies the identical migration", async () => {
     await migrate(db);
     const result = await db.query("SELECT * FROM studio_migrations.applied");
-    expect(result.rows).toHaveLength(3);
+    expect(result.rows).toHaveLength(4);
   });
-  it("all 24 domain and session tables enable and force RLS", async () => {
+  it("all domain and session tables enable and force RLS", async () => {
     const result = await db.query<{
       relname: string;
       relrowsecurity: boolean;
@@ -69,6 +69,8 @@ describe("actual PostgreSQL schema and runtime role", () => {
         "audit_logs",
         "provider_configs",
         "auth_sessions",
+        "reel_reviews",
+        "reel_review_events",
       ].sort(),
     );
     expect(

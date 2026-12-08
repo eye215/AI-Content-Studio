@@ -19,6 +19,7 @@ import {
   withWorkspace,
 } from "../src/server/db/database";
 import { fixtureSql, migrate } from "../src/server/db/migrations";
+import { decideReview, reviewHistory } from "../src/server/reels/reviews";
 
 // CI's disposable PostgreSQL service only; no production DB is ever inferred.
 const url = process.env.STUDIO_TEST_DATABASE_URL;
@@ -152,5 +153,48 @@ describe.skipIf(!url)("native PostgreSQL runtime integration", () => {
         )
       ).activePolicy?.version,
     ).toBe(2);
+  });
+  it("serializes review decisions and grants append-only event writes to the runtime login", async () => {
+    const owner = await newOwner(randomBytes(24).toString("base64url"));
+    await provisionWorkspace(admin, owner, "Native reviews");
+    const identity = {
+      ...owner,
+      role: "admin" as const,
+      sessionId: randomUUID(),
+    };
+    const channel = await withWorkspace(runtime, identity, (tx) =>
+      createChannel(tx, identity, {
+        name: "Reviews",
+        policy: channelPresets[0].policy,
+      }),
+    );
+    const artifact = {
+      workspaceId: owner.workspaceId,
+      channelId: channel.id,
+      renderKey: randomBytes(32).toString("hex"),
+      videoHash: randomBytes(32).toString("hex"),
+      parentKey: null,
+    };
+    const decide = () =>
+      withWorkspace(runtime, identity, (tx) =>
+        decideReview(tx, identity, artifact, {
+          action: "approve",
+          watched: true,
+          expectedRevision: 0,
+        }),
+      );
+    const results = await Promise.allSettled([decide(), decide()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(
+      await withWorkspace(runtime, identity, (tx) =>
+        reviewHistory(tx, channel.id, artifact.renderKey),
+      ),
+    ).toHaveLength(1);
+    await expect(
+      withWorkspace(runtime, identity, (tx) =>
+        tx.query("UPDATE studio.reel_review_events SET feedback='changed'"),
+      ),
+    ).rejects.toThrow(/permission denied/);
   });
 });

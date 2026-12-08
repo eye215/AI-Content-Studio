@@ -10,12 +10,15 @@ export const fixtureSql = () => readFile(resolve(root, "fixture.sql"), "utf8");
 
 export async function migrate(db: Database) {
   const migrations = await Promise.all(
-    ["001_foundation", "002_sessions", "003_channel_revision"].map(
-      async (name) => ({
-        version: name.slice(0, 3),
-        sql: await readFile(resolve(root, `${name}.up.sql`), "utf8"),
-      }),
-    ),
+    [
+      "001_foundation",
+      "002_sessions",
+      "003_channel_revision",
+      "004_reel_reviews",
+    ].map(async (name) => ({
+      version: name.slice(0, 3),
+      sql: await readFile(resolve(root, `${name}.up.sql`), "utf8"),
+    })),
   );
   await db.transaction(async (tx) => {
     // Serialize migrations on PostgreSQL. PGlite already serializes its one connection.
@@ -61,7 +64,7 @@ export async function rollbackLocal(db: Database, disposable: boolean) {
       throw new Error("ROLLBACK_REFUSED_RETAINED_DATA");
     await tx.exec(down);
     await tx.exec(
-      "DELETE FROM studio_migrations.applied WHERE version IN ('001','002','003')",
+      "DELETE FROM studio_migrations.applied WHERE version IN ('001','002','003','004')",
     );
   });
 }

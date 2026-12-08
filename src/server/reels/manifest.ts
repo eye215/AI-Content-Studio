@@ -33,6 +33,7 @@ export const reelSchema = z
     schemaVersion: z.literal(1),
     workspaceId: z.uuid(),
     channelId: z.uuid(),
+    revisionOf: hash.optional(),
     concept: z.enum(["shopping", "commentary"]).default("shopping"),
     editorial: z
       .object({

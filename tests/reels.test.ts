@@ -7,6 +7,7 @@ import { privateFile } from "../src/server/reels/files";
 import { byteRange, reelDirectory } from "../src/server/reels/library";
 import { reelSchema } from "../src/server/reels/manifest";
 import { mediaCommand, renderReel, sha256 } from "../src/server/reels/render";
+import { loadReviewArtifact } from "../src/server/reels/review-artifact";
 
 const root = await mkdtemp(join(tmpdir(), "studio-reels-"));
 afterAll(() => rm(root, { recursive: true, force: true }));
@@ -235,8 +236,48 @@ it.runIf(process.env.REEL_INTEGRATION === "1")(
     const dest = join(process.cwd(), "artifacts/reel-regression");
     await mkdir(dest, { recursive: true });
     const out = join(root, "output", m.workspaceId, m.channelId, result.id);
-    for (const name of ["video.mp4", "cover.jpg", "receipt.json"])
+    for (const name of [
+      "video.mp4",
+      "cover.jpg",
+      "receipt.json",
+      "manifest.json",
+      "source.media",
+      "voice.media",
+      "source-rights",
+      "voice-rights",
+      "product-match",
+    ])
       await writeFile(join(dest, name), await readFile(join(out, name)));
+    expect(
+      await loadReviewArtifact(
+        m.workspaceId,
+        m.channelId,
+        result.id,
+        join(root, "output"),
+      ),
+    ).toMatchObject({ videoHash: result.sha256, parentKey: null });
+    await writeFile(join(out, "source-rights"), "Changed evidence");
+    await expect(
+      loadReviewArtifact(
+        m.workspaceId,
+        m.channelId,
+        result.id,
+        join(root, "output"),
+      ),
+    ).rejects.toThrow("REVIEW_ARTIFACT_CHANGED");
+    await writeFile(
+      join(out, "source-rights"),
+      await readFile(join(dest, "source-rights")),
+    );
+    await writeFile(join(out, "video.mp4"), "Changed output");
+    await expect(
+      loadReviewArtifact(
+        m.workspaceId,
+        m.channelId,
+        result.id,
+        join(root, "output"),
+      ),
+    ).rejects.toThrow("REVIEW_ARTIFACT_CHANGED");
   },
   180_000,
 );
