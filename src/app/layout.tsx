@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Content Studio · 개발 상태",
-  description: "콘텐츠 자동화 플랫폼의 실제 준비 상태",
+  title: "AI Content Studio",
+  description: "여러 SNS 브랜드의 콘텐츠 제작, 검수와 운영 현황",
 };
 export default function RootLayout({
   children,

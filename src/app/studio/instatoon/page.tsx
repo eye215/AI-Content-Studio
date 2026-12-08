@@ -51,12 +51,22 @@ export default async function Page() {
         회차를 재편성하지 않습니다. 기존 콘티로 검수용 영상을 만들고 직접
         다운로드할 수 있습니다.
       </p>
+      <div className="studio-callout">
+        <strong>만든 영상부터 확인하기</strong>
+        <p>제작된 MP4와 게시글은 영상 검수 화면에서 확인하고 다운로드하세요.</p>
+        <Link className="action-link" href="/studio/reels">
+          영상 검수·다운로드 →
+        </Link>
+      </div>
       <Producer enabled={configured} canWrite={canTest} />
-      <Library
-        configured={configured}
-        diagnosticsReady={canTest && verifiedDiagnosticContract !== null}
-        configurationError={error}
-      />
+      <details className="archive-disclosure">
+        <summary>소재 아카이브·캐릭터·원본 자료 열기</summary>
+        <Library
+          configured={configured}
+          diagnosticsReady={canTest && verifiedDiagnosticContract !== null}
+          configurationError={error}
+        />
+      </details>
       <details>
         <summary>연결과 데이터 보존</summary>
         <p>

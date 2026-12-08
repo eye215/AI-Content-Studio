@@ -1,6 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import {
+  type ModelTask,
+  modelRoles,
+  taskLabels,
+} from "../../../../supabase/functions/instatoon-phase1/model-roles";
 import type { ToonPlan } from "../../../server/instatoon/production";
 
 type Episode = { id: string; title: string; fields: { episode_no?: number } };
@@ -46,7 +51,8 @@ export default function Producer({
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [diagnostic, setDiagnostic] = useState<unknown>(null),
-    [accept, setAccept] = useState(false);
+    [accept, setAccept] = useState(false),
+    [testTask, setTestTask] = useState<ModelTask>("script");
   useEffect(() => {
     if (!enabled) return;
     const abort = new AbortController();
@@ -116,7 +122,7 @@ export default function Producer({
         setReceipt(null);
         setAccept(false);
       } else if (action === "test") {
-        setDiagnostic(await call({ action }));
+        setDiagnostic(await call({ action, task: testTask }));
         setMessage(
           "실제 API 점검 결과예요. 성공하지 않은 모델은 생성 완료로 처리하지 않습니다.",
         );
@@ -173,17 +179,68 @@ export default function Producer({
         기존 대본·콘티 불러오기
       </button>
       <details>
+        <summary>AI 모델별 담당 역할</summary>
+        <p>
+          작업에 필요한 모델만 호출합니다. 무료 확인이 없는 모델과 유료 대체
+          경로는 실행하지 않습니다.
+        </p>
+        <div style={{ overflowX: "auto" }}>
+          <table>
+            <thead>
+              <tr>
+                <th>모델</th>
+                <th>담당 역할</th>
+                <th>우선순위</th>
+              </tr>
+            </thead>
+            <tbody>
+              {modelRoles.map((m) => (
+                <tr key={m.key}>
+                  <td>{m.label}</td>
+                  <td>{m.tasks.map((t) => taskLabels[t]).join(" · ")}</td>
+                  <td>{m.priority}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <details>
         <summary>NVIDIA 실제 호출 점검</summary>
         <p>
           서버 Secrets만 사용합니다. 합성 문장으로 추론을 점검하며 경험담을
           전송하지 않습니다. 실패 시 유료 모델로 바꾸지 않습니다.
         </p>
+        <label htmlFor="test-model-task">점검할 작업</label>
+        <select
+          id="test-model-task"
+          value={testTask}
+          disabled={!enabled || busy}
+          onChange={(e) => setTestTask(e.target.value as ModelTask)}
+        >
+          {(
+            [
+              "script",
+              "character_image",
+              "character_qc",
+              "script_backup",
+              "video_qc",
+              "post",
+              "ocr",
+              "safety",
+            ] as const
+          ).map((t) => (
+            <option key={t} value={t}>
+              {taskLabels[t]}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           disabled={!enabled || !canWrite || busy}
           onClick={() => run("test")}
         >
-          실제 추론 점검
+          선택 작업 모델 점검
         </button>
         {diagnostic !== null && (
           <pre className="instatoon-detail">
@@ -256,7 +313,10 @@ export default function Producer({
             id="toon-channel"
             value={channel}
             disabled={busy || !canWrite}
-            onChange={(e) => setChannel(e.target.value)}
+            onChange={(e) => {
+              setChannel(e.target.value);
+              setReceipt(null);
+            }}
           >
             <option value="">채널 선택</option>
             {channels.map((c) => (
@@ -267,7 +327,9 @@ export default function Producer({
           </select>
           {!channels.length && (
             <p>
-              <Link href="/studio">관리자에서 채널을 먼저 만들어 주세요.</Link>
+              <Link href="/studio/brands">
+                브랜드 관리에서 채널을 먼저 만들어 주세요.
+              </Link>
             </p>
           )}
           <p>
@@ -276,10 +338,10 @@ export default function Producer({
             FFmpeg에서 별도로 합성하며 영상에는 무음 트랙이 들어갑니다.
           </p>
           <p className="muted">
-            AI 대본·참조 이미지 작화는 키 설정 및 비공개 자료 전송 승인 확인
-            전까지 실행하지 않습니다.
+            NVIDIA 이미지 생성은 현재 엔드포인트 오류로 사용할 수 없습니다. 기본
+            작화 결과와 AI 생성 이미지는 구분합니다.
           </p>
-          <label>
+          <label className="checkbox-label">
             <input
               type="checkbox"
               checked={accept}

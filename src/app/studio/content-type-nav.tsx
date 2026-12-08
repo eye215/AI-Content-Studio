@@ -6,8 +6,11 @@ export default function ContentTypeNav({
 }) {
   return (
     <nav className="content-type-nav" aria-label="콘텐츠 유형과 채널">
-      <Link href="/studio" aria-current={!instatoon ? "page" : undefined}>
-        상품 소개형 · 발견.zip
+      <Link
+        href="/studio/operations"
+        aria-current={!instatoon ? "page" : undefined}
+      >
+        상품·정보 콘텐츠
       </Link>
       <Link
         href="/studio/instatoon"

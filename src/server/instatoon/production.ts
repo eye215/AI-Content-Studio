@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
+import type { ModelTask } from "../../../supabase/functions/instatoon-phase1/model-roles";
 import type { SessionIdentity } from "../auth/session";
 import { StudioError } from "../errors";
 import { privateFile } from "../reels/files";
@@ -154,29 +155,55 @@ const xml = (s: string) =>
 export function illustrationSvg(plan: ToonPlan, index: number) {
   const s = plan.scenes[index];
   if (!s) throw new StudioError("INVALID_REQUEST");
-  const desk = ["desk", "ideas", "overload", "work", "tired"].includes(
-      s.direction,
-    ),
+  const rehearsal = /rehears|theat(?:er|re)|singing|stage|musical/i.test(
+    s.imagePrompt,
+  );
+  const desk =
+      !rehearsal &&
+      ["desk", "ideas", "overload", "work", "tired"].includes(s.direction),
     tired = s.direction === "tired" || s.direction === "overload";
   const arms =
     s.direction === "resolve"
       ? '<path d="M400 1000 Q260 900 310 790 M680 1000 Q820 900 770 790"/>'
       : '<path d="M400 1000 Q350 1060 380 1130 M680 1000 Q730 1060 700 1130"/>';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"><title>${xml(plan.character.name)} · 기본 벡터 작화 · ${s.sceneNo}</title><rect width="1080" height="1920" fill="#f8f1e5"/><circle cx="900" cy="420" r="250" fill="#e9d9c2" opacity=".35"/><path d="M90 1400 Q540 1370 990 1400" fill="none" stroke="#d3bea5" stroke-width="4"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"><title>${xml(plan.character.name)} · 기본 벡터 작화 · ${s.sceneNo}</title><defs><filter id="paper"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".06"/></feComponentTransfer></filter></defs><rect width="1080" height="1920" fill="#f8f1e5"/><rect width="1080" height="1920" filter="url(#paper)" opacity=".5"/><circle cx="900" cy="420" r="250" fill="#e9d9c2" opacity=".35"/><path d="M90 1400 Q540 1370 990 1400" fill="none" stroke="#d3bea5" stroke-width="4"/>
+ ${rehearsal ? '<path d="M70 400 L70 1300 Q170 1180 220 450Z M1010 400 L1010 1300 Q910 1180 860 450Z" fill="#ccad96" opacity=".65"/><ellipse cx="540" cy="1410" rx="360" ry="45" fill="#e7d7c0"/>' : ""}
  <g stroke="#4c3027" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
- <path d="M325 820 Q265 590 365 550 Q400 460 540 480 Q700 465 750 600 Q820 780 752 1130 Q780 1220 700 1240 Q650 1200 640 1080 L430 1080 Q410 1240 350 1230 Q280 1170 325 1050Z" fill="#4c3027"/>
+ ${rehearsal ? '<circle cx="540" cy="500" r="102" fill="#4c3027"/><path d="M350 760 Q290 540 465 540 Q610 500 715 620 L730 835 L650 925 L420 925Z" fill="#4c3027"/>' : '<path d="M325 820 Q265 590 365 550 Q400 460 540 480 Q700 465 750 600 Q790 730 760 850 Q815 935 755 1025 Q800 1120 735 1170 Q760 1250 700 1240 Q650 1200 640 1080 L430 1080 Q410 1240 350 1230 Q285 1200 320 1130 Q270 1060 320 1000 Q285 930 325 850Z" fill="#4c3027"/>'}
  <path d="M440 1120 L430 1370 L520 1370 L540 1180 L560 1370 L650 1370 L640 1120Z" fill="#65493a"/><path d="M430 1360 L410 1400 L515 1400 L520 1360 M560 1360 L565 1400 L670 1400 L650 1360" fill="#4c3027"/>
- <path d="M425 925 Q540 890 655 925 L700 1145 Q540 1190 380 1145Z" fill="#fff9e9"/>${arms}
+ <path d="M425 925 Q540 890 655 925 L700 1145 Q540 1190 380 1145Z" fill="#fff9e9"/><path d="M488 916 Q540 945 592 916 M405 1135 Q540 1170 675 1135 M410 1122 L410 1146 M432 1128 L432 1151 M454 1134 L454 1157 M476 1138 L476 1160 M498 1141 L498 1163 M520 1143 L520 1165 M542 1143 L542 1165 M564 1141 L564 1163 M586 1138 L586 1160 M608 1134 L608 1157 M630 1128 L630 1151 M652 1122 L652 1146" fill="none" stroke="#c9bba4" stroke-width="3"/>${arms}
  <ellipse cx="540" cy="760" rx="190" ry="180" fill="#ffdfc3"/><path d="M350 740 Q310 550 500 550 Q680 500 737 725 Q640 640 575 605 Q500 670 350 740Z" fill="#4c3027"/>
+ ${!rehearsal ? '<path d="M347 800 Q305 870 350 930 Q305 1000 350 1070 Q320 1140 360 1195 M730 800 Q775 875 735 940 Q780 1000 735 1070 Q760 1140 720 1200" fill="none" stroke="#795343" stroke-width="5"/>' : ""}
  <ellipse cx="460" cy="778" rx="10" ry="15" fill="#251a18" stroke="none"/><ellipse cx="620" cy="778" rx="10" ry="15" fill="#251a18" stroke="none"/>
  <ellipse cx="415" cy="824" rx="32" ry="19" fill="#efaf94" stroke="none"/><ellipse cx="665" cy="824" rx="32" ry="19" fill="#efaf94" stroke="none"/>
  <path d="M505 850 Q540 ${tired ? 830 : 885} 575 850" fill="none"/>
  ${tired ? '<path d="M432 745 L480 752 M600 752 L648 745" fill="none"/>' : ""}
  ${desk ? '<path d="M185 1140 L895 1140 L925 1190 L155 1190Z" fill="#bd9472"/><path d="M225 1190 L225 1410 M855 1190 L855 1410"/><path d="M390 970 L695 970 L660 1140 L425 1140Z" fill="#c4c1bd"/><circle cx="540" cy="1050" r="16" fill="#f8f1e5" stroke="none"/>' : ""}
  ${s.direction === "ideas" ? '<path d="M800 600 Q870 520 930 600 Q950 650 890 690 L850 690Z" fill="#f8d97d"/><path d="M850 714 L890 714 M870 480 L870 450 M970 540 L1000 520"/>' : ""}
- ${s.direction === "overload" || s.direction === "work" ? '<path d="M120 790 L265 770 L285 925 L140 945Z M830 795 L980 815 L960 965 L810 945Z" fill="#fff9e9"/><path d="M155 825 L240 813 M165 860 L250 848 M850 850 L945 863 M845 890 L940 903" stroke-width="5"/>' : ""}
+ ${s.direction === "overload" || s.direction === "work" ? '<path d="M120 790 L265 770 L285 925 L140 945Z M830 795 L980 815 L960 965 L810 945Z" fill="#fff9e9"/><circle cx="210" cy="855" r="20" fill="#e8d7bd" stroke-width="3"/><path d="M855 880 L885 830 L915 890Z" fill="#e8d7bd" stroke-width="3"/>' : ""}
  ${s.direction === "rest" ? '<path d="M95 1145 Q100 1080 300 1095 L340 1260 L780 1260 L820 1095 Q1000 1080 985 1190 L955 1400 L135 1400Z" fill="#d9bda3"/>' : ""}
  </g></svg>`;
+}
+export function formatEpisodePost(
+  episodeNo: number,
+  title: string,
+  body: string,
+  series: string,
+  name: string,
+) {
+  const prefix = `EP.${String(episodeNo).padStart(2, "0")} ${title}`;
+  let text = body
+    .replace(/#(?:시리즈이름|시리즈명|캐릭터이름|캐릭터명)(?=\s|$)/g, "")
+    .replace(/\(Episode\s+\d+:[^)]*\)/g, "")
+    .trim();
+  if (!text.startsWith(prefix)) text = `${prefix}\n\n${text}`;
+  const tags = [series, name]
+    .map((x) => x.replace(/\s+/g, ""))
+    .filter(Boolean)
+    .map((x) => `#${x}`)
+    .filter((tag) => !text.includes(tag));
+  if (tags.length) text += `\n\n${tags.join(" ")}`;
+  return text;
 }
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const toonManifestSchema = z
@@ -188,6 +215,7 @@ export const toonManifestSchema = z
     revisionOf: hash.optional(),
     plan: planSchema,
     artwork: z.literal("built-in-vector"),
+    renderer: z.literal("raster-svg-1").optional(),
     files: z
       .array(
         z.object({
@@ -222,6 +250,7 @@ export async function renderToon(
       revisionOf,
       plan,
       artwork: "built-in-vector",
+      renderer: "raster-svg-1",
       files: art.map((s, i) => ({
         name: `scene-${i + 1}.svg`,
         sha256: createHash("sha256").update(s).digest("hex"),
@@ -245,6 +274,22 @@ export async function renderToon(
       await writeFile(join(dir, manifest.files[i].name), art[i], {
         mode: 0o600,
       });
+    // Rasterize artwork once; replaying an SVG paper filter for every video frame is wasteful.
+    for (let i = 0; i < art.length; i++)
+      await mediaCommand(
+        "ffmpeg",
+        [
+          "-nostdin",
+          "-v",
+          "error",
+          "-i",
+          manifest.files[i].name,
+          "-frames:v",
+          "1",
+          `scene-${i + 1}.png`,
+        ],
+        dir,
+      );
     const duration = plan.scenes.reduce((n, s) => n + s.durationSeconds, 0);
     let at = 0;
     const cues = plan.scenes.map((s) => {
@@ -266,7 +311,7 @@ export async function renderToon(
       "-t",
       String(s.durationSeconds),
       "-i",
-      `scene-${i + 1}.svg`,
+      `scene-${i + 1}.png`,
     ]);
     const filter =
       plan.scenes
@@ -443,15 +488,15 @@ export async function verifyToonArtifact(
 export async function nvidiaProduction(
   client: InstatoonClient,
   identity: SessionIdentity,
-  action: "test" | "script",
-  episodeId?: string,
+  action: "test",
+  options?: { task?: ModelTask; alternative?: "glm" },
 ) {
   if (identity.role !== "admin") throw new StudioError("FORBIDDEN");
   const { value } = await client.request(identity, "/instatoon/production", {
     method: "POST",
     diagnostic: true,
     production: true,
-    body: JSON.stringify({ action, ...(episodeId ? { episodeId } : {}) }),
+    body: JSON.stringify({ action, ...options }),
   });
   return value;
 }

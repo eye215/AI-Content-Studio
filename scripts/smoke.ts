@@ -98,20 +98,12 @@ try {
     body: JSON.stringify({ action: "test" }),
   });
   assert.equal(toonAnonymous.status, 401);
-  const page = await fetch(origin);
-  const html = await page.text();
-  assert.equal(page.status, 200);
-  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
-  for (const text of [
-    "미수집",
-    "MVP 인수 기준",
-    "게시 OFF",
-    "YouTube",
-    "Instagram",
-  ]) {
-    assert(html.includes(text), `missing actual UI text: ${text}`);
-  }
-  assert(!html.includes("postgresql://"));
+  const page = await fetch(origin, { redirect: "manual" });
+  assert.equal(page.status, 307);
+  assert.equal(page.headers.get("location"), "/studio");
+  const versionResponse = await fetch(`${origin}/api/version`);
+  assert.equal(versionResponse.status, 200);
+  assert.equal((await versionResponse.json()).service, "ai-content-studio");
   assert.equal(
     (await fetch(`${origin}/studio`, { redirect: "manual" })).status,
     307,

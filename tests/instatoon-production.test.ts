@@ -183,3 +183,22 @@ it.runIf(process.env.REEL_INTEGRATION === "1")(
   },
   90000,
 );
+it("formats real episode identity and removes model placeholder hashtags", async () => {
+  const { formatEpisodePost } = await import(
+    "../src/server/instatoon/production"
+  );
+  const post = formatEpisodePost(
+    0,
+    "합성 제목",
+    "합성 본문\n#시리즈이름 #캐릭터이름",
+    "합성 시리즈",
+    "합성 주인공",
+  );
+  expect(post).toContain("EP.00 합성 제목");
+  expect(post).not.toContain("#시리즈이름");
+  expect(post).not.toContain("#캐릭터이름");
+  expect(post).toContain("#합성시리즈 #합성주인공");
+  expect(
+    formatEpisodePost(0, "합성 제목", post, "합성 시리즈", "합성 주인공"),
+  ).toBe(post);
+});
