@@ -117,9 +117,13 @@ export async function withWorkspace<T>(
   });
 }
 
-let instance: Promise<Database> | undefined;
+// Next route and page bundles can load separate module instances. PGlite must
+// have exactly one owner of its directory in this single Node process.
+const shared = globalThis as typeof globalThis & {
+  __studioDatabase?: Promise<Database>;
+};
 export function getDatabase() {
-  instance ??= (async () => {
+  shared.__studioDatabase ??= (async () => {
     const config = readConfig();
     if (config.database === "pglite")
       return openEmbedded(process.env.STUDIO_DATA_DIR ?? ".local/database");
@@ -127,8 +131,8 @@ export function getDatabase() {
       throw new StudioError("DATABASE_NOT_CONFIGURED");
     return openPostgres(process.env.DATABASE_URL);
   })().catch((error) => {
-    instance = undefined;
+    shared.__studioDatabase = undefined;
     throw error;
   });
-  return instance;
+  return shared.__studioDatabase;
 }

@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { escapeLiteral } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { newOwner, provisionWorkspace } from "../src/server/auth/owner";
+import {
+  createSession,
+  revokeSession,
+  withSession,
+} from "../src/server/auth/session";
 import {
   type Database,
   openPostgres,
@@ -88,5 +94,21 @@ describe.skipIf(!url)("native PostgreSQL runtime integration", () => {
     await expect(
       runtime.query("SELECT * FROM studio_migrations.applied"),
     ).rejects.toThrow(/permission denied/);
+  });
+  it("the non-owner login persists and revokes an actual operator session", async () => {
+    const owner = await newOwner(randomBytes(24).toString("base64url"));
+    await provisionWorkspace(admin, owner, "Native session workspace");
+    const env = {
+      STUDIO_SESSION_SECRET: randomBytes(32).toString("base64url"),
+      STUDIO_ORIGIN: "https://studio.example",
+    };
+    const { token } = await createSession(runtime, owner, env);
+    expect(
+      await withSession(runtime, token, owner, async (_tx, id) => id.role, env),
+    ).toBe("admin");
+    await withSession(runtime, token, owner, revokeSession, env);
+    await expect(
+      withSession(runtime, token, owner, async () => true, env),
+    ).rejects.toThrow("UNAUTHENTICATED");
   });
 });
