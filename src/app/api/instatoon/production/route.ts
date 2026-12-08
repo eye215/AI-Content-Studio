@@ -74,6 +74,8 @@ export async function POST(request: Request) {
       );
     if (input.action === "plan")
       return await reply(await loadPlan(client, identity, input.episodeId));
+    if (process.env.STUDIO_RUNTIME === "cloudflare")
+      throw new StudioError("RENDER_RUNTIME_UNAVAILABLE");
     await authenticated(async (tx, current) => {
       if (current.sessionId !== identity.sessionId)
         throw new StudioError("UNAUTHENTICATED");

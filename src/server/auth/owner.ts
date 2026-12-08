@@ -23,7 +23,16 @@ export function authDirectory() {
     /* turbopackIgnore: true */ process.env.STUDIO_AUTH_DIR || ".local/auth",
   );
 }
-export async function readOwner(): Promise<Owner | null> {
+export async function readOwner(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<Owner | null> {
+  if (env.STUDIO_OWNER_JSON !== undefined) {
+    try {
+      return ownerSchema.parse(JSON.parse(env.STUDIO_OWNER_JSON));
+    } catch {
+      throw new StudioError("AUTH_CONFIGURATION_INVALID");
+    }
+  }
   try {
     return ownerSchema.parse(
       JSON.parse(

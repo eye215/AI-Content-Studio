@@ -21,8 +21,14 @@ export default async function LoginPage() {
           <LoginForm />
         ) : (
           <p role="status">
-            관리자 초기 설정이 필요합니다. 서버에서{" "}
-            <code>npm run owner:init</code>을 실행하세요.
+            {process.env.STUDIO_DEPLOYMENT === "hosted" ? (
+              "관리자 연결 설정이 필요합니다. 운영 서버의 관리자 Secret과 데이터베이스 연결을 확인해 주세요."
+            ) : (
+              <>
+                관리자 초기 설정이 필요합니다. 서버에서{" "}
+                <code>npm run owner:init</code>을 실행하세요.
+              </>
+            )}
           </p>
         )}
         <p className="muted">SNS 연결과 게시 승인은 별도로 관리합니다.</p>

@@ -3,6 +3,7 @@ import type { z } from "zod";
 import { publicError, StudioError } from "./errors";
 
 const statuses: Record<string, number> = {
+  RENDER_RUNTIME_UNAVAILABLE: 503,
   INSTATOON_STORYBOARD_REQUIRED: 409,
   INSTATOON_SOURCE_CHANGED: 409,
   INSTATOON_CHARACTER_MISMATCH: 409,

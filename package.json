@@ -29,7 +29,10 @@
     "upload-post:check": "tsx scripts/upload-post.ts",
     "instatoon:verify": "tsx scripts/instatoon.ts",
     "instatoon:gateway": "tsx scripts/instatoon-gateway.ts",
-    "instatoon:produce": "tsx scripts/instatoon-produce.ts"
+    "instatoon:produce": "tsx scripts/instatoon-produce.ts",
+    "build:cloudflare": "opennextjs-cloudflare build",
+    "deploy:cloudflare": "opennextjs-cloudflare deploy",
+    "preview:cloudflare": "opennextjs-cloudflare preview"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",
@@ -41,12 +44,14 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@opennextjs/cloudflare": "1.20.20",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.15.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.148.0"
   }
 }

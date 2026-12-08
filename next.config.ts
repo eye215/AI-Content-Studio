@@ -30,8 +30,18 @@ const config: NextConfig = {
   },
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
   outputFileTracingExcludes: {
-    "/*": ["./.local/**/*", "./private/**/*", "./artifacts/**/*"],
-    "next-server": ["./.local/**/*", "./private/**/*", "./artifacts/**/*"],
+    "/*": [
+      "./.local/**/*",
+      "./private/**/*",
+      "./artifacts/**/*",
+      "./.dev.vars*",
+    ],
+    "next-server": [
+      "./.local/**/*",
+      "./private/**/*",
+      "./artifacts/**/*",
+      "./.dev.vars*",
+    ],
   },
   async headers() {
     return [

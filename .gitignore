@@ -21,3 +21,8 @@ playwright-report/
 *.mp3
 *.sqlite*
 pgdata/
+
+.open-next/
+.wrangler/
+.dev.vars
+.dev.vars.*

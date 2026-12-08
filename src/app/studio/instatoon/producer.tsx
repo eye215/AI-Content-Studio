@@ -38,9 +38,11 @@ const directionNames = [
 export default function Producer({
   enabled,
   canWrite,
+  renderEnabled = true,
 }: {
   enabled: boolean;
   canWrite: boolean;
+  renderEnabled?: boolean;
 }) {
   const [episodes, setEpisodes] = useState<Episode[]>([]),
     [episode, setEpisode] = useState(""),
@@ -151,6 +153,13 @@ export default function Producer({
       <p>
         등록된 콘티 → 기본 캐릭터 작화 → 자막 합성 → 9:16 MP4 → 검수·다운로드
       </p>
+      {!renderEnabled && (
+        <p role="status" className="policy-note">
+          이 운영 환경의 영상 합성 연결은 아직 준비되지 않았습니다. 기존 콘티
+          조회는 가능하며, 현재 기본 벡터 초안은 게시용 완성 콘텐츠에 포함하지
+          않습니다.
+        </p>
+      )}
       <p className="muted">
         EP.20까지 직접 게시합니다. 자동 게시·예약은 실행하지 않습니다.
       </p>
@@ -353,7 +362,12 @@ export default function Producer({
           <button
             type="button"
             disabled={
-              !canWrite || busy || !accept || !channel || !plan.post.trim()
+              !renderEnabled ||
+              !canWrite ||
+              busy ||
+              !accept ||
+              !channel ||
+              !plan.post.trim()
             }
             onClick={() => run("render")}
           >
