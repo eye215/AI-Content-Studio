@@ -55,6 +55,7 @@ export default async function StudioPage() {
       </header>
       <Link href="/studio/reels">영상 보기 · 수정 요청</Link>
       <Link href="/studio/operations">소재 추천 · 계정 연결</Link>
+      <Link href="/studio/comics">인스타툰 소재 아카이브</Link>
       <ChannelManager initialChannels={channels} canWrite={canWrite} />
     </main>
   );
