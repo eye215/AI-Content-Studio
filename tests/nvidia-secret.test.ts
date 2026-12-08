@@ -24,6 +24,7 @@ for (const factory of [createInferenceCheck, createProductionProvider]) {
               {
                 model_id: "synthetic/model",
                 purpose: "script",
+                verified_free: true,
                 config: { secret_name: "Incorrect Old Label" },
               },
             ])
@@ -54,6 +55,7 @@ for (const factory of [createInferenceCheck, createProductionProvider]) {
           {
             model_id: "synthetic/model",
             purpose: "script",
+            verified_free: true,
             config: { secret_name: "Old Label" },
           },
         ]);
@@ -74,7 +76,12 @@ it("does not count an empty HTTP 200 reply as successful inference", async () =>
     fetcher: async (url) =>
       String(url).includes("/rest/v1/")
         ? Response.json([
-            { model_id: "synthetic/model", purpose: "text", config: {} },
+            {
+              model_id: "synthetic/model",
+              purpose: "text",
+              verified_free: true,
+              config: {},
+            },
           ])
         : Response.json({
             choices: [{ finish_reason: "length", message: { content: "" } }],
@@ -86,3 +93,37 @@ it("does not count an empty HTTP 200 reply as successful inference", async () =>
     ],
   });
 });
+for (const factory of [createInferenceCheck, createProductionProvider]) {
+  it(`${factory.name} blocks unverified or paid models before any provider call`, async () => {
+    const reads: string[] = [],
+      urls: string[] = [];
+    const run = factory({
+      serviceKey: "TEST",
+      getSecret: (name) => {
+        reads.push(name);
+        return "TEST-CREDENTIAL";
+      },
+      fetcher: async (url) => {
+        urls.push(String(url));
+        return Response.json([
+          {
+            model_id: "synthetic/unknown",
+            purpose: "script",
+            verified_free: false,
+            config: {},
+          },
+          { model_id: "synthetic/unset", purpose: "text", config: {} },
+        ]);
+      },
+    });
+    const result = await run({ action: "test" });
+    expect(urls).toHaveLength(1);
+    expect(reads).toEqual([]);
+    expect(result).toMatchObject({
+      results: [
+        { status: "free_model_not_verified", inferenceVerified: false },
+        { status: "free_model_not_verified", inferenceVerified: false },
+      ],
+    });
+  });
+}

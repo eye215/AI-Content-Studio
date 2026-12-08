@@ -3,6 +3,7 @@ const base = "https://tvckagbauogjbqrqoiey.supabase.co";
 type Model = {
   model_id: string;
   purpose: string;
+  verified_free?: boolean;
   config: { secret_name?: string };
   endpoint: string | null;
 };
@@ -30,13 +31,15 @@ export function createProductionProvider({
     let models: Model[];
     try {
       models = (await read(
-        "/rest/v1/ai_models?select=model_id,purpose,config,endpoint&provider=eq.nvidia",
+        "/rest/v1/ai_models?select=model_id,purpose,verified_free,config,endpoint&provider=eq.nvidia",
       )) as Model[];
     } catch {
       return { status: "source_unavailable" };
     }
     if (!Array.isArray(models)) return { status: "source_unavailable" };
     const credentials = models.map((m) => {
+      if (m.verified_free !== true)
+        return { m, status: "free_model_not_verified", key: "" };
       let key: string | undefined;
       try {
         key = getSecret("NVIDIA_AI_API_KEY")?.trim();
