@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ContentSummary } from "../../../../server/production/studio";
 import { stateLabel } from "./labels";
+import Recommendations from "./recommendations";
 
 type Brand = {
   id: string;
@@ -63,8 +64,10 @@ export default function BrandWorkspace({
         </Link>
       </header>
 
+      <Recommendations brandId={brand.id} />
+
       <section className="panel new-content">
-        <h2>새 콘텐츠 만들기</h2>
+        <h2>직접 주제 입력</h2>
         <p className="muted">
           주제를 입력하면 이 브랜드의 정책(톤·구성·영상 길이)에 맞춰 대본부터
           단계별로 제작합니다.

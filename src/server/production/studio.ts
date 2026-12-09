@@ -52,7 +52,7 @@ export type ContentSummary = {
   versions: number;
 };
 
-type Policy = {
+export type Policy = {
   channelId: string;
   name: string;
   policyId: string;
@@ -124,15 +124,16 @@ export async function createContent(
   workspaceId: string,
   channelId: string,
   topic: string,
+  candidateId: string | null = null,
 ) {
   const policy = await brandPolicy(tx, channelId);
   const fingerprint = createHash("sha256")
     .update(`${channelId}:${topic}:${randomUUID()}`)
     .digest("hex");
   const r = await tx.query<{ id: string }>(
-    `INSERT INTO studio.contents(workspace_id, channel_id, title, state, policy_id, fingerprint)
-     VALUES ($1,$2,$3,'draft',$4,$5) RETURNING id`,
-    [workspaceId, channelId, topic, policy.policyId, fingerprint],
+    `INSERT INTO studio.contents(workspace_id, channel_id, title, state, policy_id, fingerprint, candidate_id)
+     VALUES ($1,$2,$3,'draft',$4,$5,$6) RETURNING id`,
+    [workspaceId, channelId, topic, policy.policyId, fingerprint, candidateId],
   );
   return r.rows[0].id;
 }
