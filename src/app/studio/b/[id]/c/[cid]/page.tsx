@@ -1,10 +1,10 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { authenticated } from "../../../../../../server/auth/request";
 import { StudioError } from "../../../../../../server/errors";
+import { isUuid } from "../../../../../../server/production/ids";
 import {
   brandPolicy,
   loadContent,
-  uuidParam,
 } from "../../../../../../server/production/studio";
 import ContentWorkspace from "./content-workspace";
 
@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic";
 type Props = { params: Promise<{ id: string; cid: string }> };
 export default async function Page({ params }: Props) {
   const p = await params;
-  const channelId = uuidParam(p.id);
-  const contentId = uuidParam(p.cid);
+  const channelId = p.id;
+  const contentId = p.cid;
+  if (!isUuid(channelId) || !isUuid(contentId)) notFound();
   try {
     const data = await authenticated(async (tx) => {
       const detail = await loadContent(tx, contentId);
@@ -32,6 +33,7 @@ export default async function Page({ params }: Props) {
       />
     );
   } catch (e) {
+    if (e instanceof StudioError && e.code === "NOT_FOUND") notFound();
     if (
       e instanceof StudioError &&
       [
