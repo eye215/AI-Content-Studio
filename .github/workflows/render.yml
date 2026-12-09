@@ -1,0 +1,36 @@
+name: render
+
+# Renders videos queued from the admin web (영상 만들기 button).
+# Auth to the Worker uses GitHub OIDC only, so no secret is stored here.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: probe
+        run: node scripts/render-worker.mjs --probe
+      - if: steps.probe.outputs.pending != '0'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-cjk >/dev/null
+      - if: steps.probe.outputs.pending != '0'
+        run: node scripts/render-worker.mjs

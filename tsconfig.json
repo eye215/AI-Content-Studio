@@ -30,5 +30,6 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", ".local", "artifacts", ".open-next", ".wrangler"]
+  "exclude": ["node_modules", ".local", "artifacts", ".open-next", ".wrangler",
+    "supabase/functions/studio-media"]
 }

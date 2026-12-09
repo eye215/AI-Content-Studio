@@ -6,6 +6,10 @@
   "compatibility_date": "2026-10-13",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "ai": { "binding": "AI" },
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "ai-content-studio-media" }
+  ],
   "hyperdrive": [
     { "binding": "HYPERDRIVE", "id": "35220dcc8670460fb3d4bd0387cb65be" }
   ],
@@ -17,6 +21,7 @@
     "STUDIO_DEPLOYMENT": "hosted",
     "STUDIO_DATABASE": "postgres",
     "STUDIO_ORIGIN": "https://ai-content-studio.eye215.workers.dev",
-    "INSTATOON_SUPABASE_URL": "https://tvckagbauogjbqrqoiey.supabase.co"
+    "INSTATOON_SUPABASE_URL": "https://tvckagbauogjbqrqoiey.supabase.co",
+    "STUDIO_MEDIA_URL": "https://tvckagbauogjbqrqoiey.supabase.co/functions/v1/studio-media"
   }
 }
