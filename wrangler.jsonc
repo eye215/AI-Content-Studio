@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ai-content-studio",
+  // Workers Logs (included in the free plan) so unexpected 500s can be diagnosed.
+  "observability": { "enabled": true, "head_sampling_rate": 1 },
   "main": ".open-next/worker.js",
   "build": { "command": "npm run build:cloudflare" },
   "compatibility_date": "2026-10-13",
