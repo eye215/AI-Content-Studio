@@ -30,6 +30,12 @@ describe("topic recommendation", () => {
     expect(
       readiness("internal_archive", { requires_privacy_review: true }).level,
     ).toBe("review");
+    const consented = readiness("internal_archive", {
+      requires_privacy_review: true,
+      owner_consented: true,
+    });
+    expect(consented.level).toBe("ready");
+    expect(consented.notes).toContain("본인 경험담 · 타인·회사 실명 제외");
     const lesson = readiness("curriculum", { fact_check_status: "pending" });
     expect(lesson.level).toBe("ready");
     expect(lesson.notes).toContain("대본 사실 확인 필요");
