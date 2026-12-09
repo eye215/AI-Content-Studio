@@ -34,6 +34,7 @@ const errors: Record<string, string> = {
   REFERENCE_TOO_LARGE: "10MB 이하 이미지만 올릴 수 있습니다.",
   IMAGE_PROMPT_REVISE_FAILED:
     "수정 요청을 이미지 프롬프트로 바꾸지 못했습니다. 다시 시도해 주세요.",
+  UPLOAD_TOO_LARGE: "15MB 이하 이미지만 올릴 수 있습니다.",
   UNAUTHENTICATED: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
 };
 export const errorLabel = (code: string) =>

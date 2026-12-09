@@ -65,6 +65,27 @@ const probeSeconds = (file) =>
     ).trim(),
   );
 
+/** [width, height] of an image file. */
+function imageSize(file) {
+  const out = execFileSync(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "v:0",
+      "-show_entries",
+      "stream=width,height",
+      "-of",
+      "csv=p=0:s=x",
+      file,
+    ],
+    { encoding: "utf8" },
+  ).trim();
+  const [w, h] = out.split("x").map(Number);
+  return [w || 1024, h || 1024];
+}
+
 /** Silence midpoints in the narration (paragraph pauses between scenes). */
 function silences(file) {
   let log = "";
@@ -240,9 +261,21 @@ async function renderJob(job, dir) {
     const frames = Math.max(FPS, Math.round((bounds[i + 1] - bounds[i]) * FPS));
     const dir1 = i % 2 === 0 ? 1 : -1;
     const clip = join(dir, `clip-${s.no}.mp4`);
+    // Square/landscape AI images: fill the height and pan across; portrait
+    // uploads (ChatGPT drawings, phone photos): cover-crop to 9:16.
+    const [iw, ih] = imageSize(join(dir, `scene-${s.no}.jpg`));
+    const portrait = iw / ih < 0.75;
+    const frac = i % 3 === 0 ? 0.5 : i % 3 === 1 ? 0.33 : 0.67;
     const vf = [
-      "scale=3840:3840:flags=lanczos",
-      `crop=2160:3840:${i % 3 === 0 ? 840 : i % 3 === 1 ? 560 : 1120}:0`,
+      ...(portrait
+        ? [
+            "scale=2160:3840:force_original_aspect_ratio=increase:flags=lanczos",
+            "crop=2160:3840",
+          ]
+        : [
+            "scale=-2:3840:flags=lanczos",
+            `crop=2160:3840:(iw-2160)*${frac}:0`,
+          ]),
       `zoompan=z='1.0+0.10*on/${frames}':x='(iw-iw/zoom)*(0.5+${dir1}*0.35*(on/${frames}-0.5))':y='(ih-ih/zoom)/2':d=1:s=${W}x${H}:fps=${FPS}`,
       "format=yuv420p",
     ].join(",");
