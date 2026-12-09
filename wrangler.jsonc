@@ -11,7 +11,12 @@
     { "binding": "MEDIA", "bucket_name": "ai-content-studio-media" }
   ],
   "hyperdrive": [
-    { "binding": "HYPERDRIVE", "id": "35220dcc8670460fb3d4bd0387cb65be" }
+    {
+      "binding": "HYPERDRIVE",
+      "id": "35220dcc8670460fb3d4bd0387cb65be",
+      // Placeholder for local emulation only (opennextjs-cloudflare deploy starts a local proxy); production uses the Hyperdrive id.
+      "localConnectionString": "postgres://localhost:5432/studio_local"
+    }
   ],
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "ai-content-studio" }
