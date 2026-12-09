@@ -81,6 +81,27 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("approve") }).strict(),
 ]);
 
+/**
+ * True when a "revision" is practically the old script (a word or two
+ * swapped): character-bigram overlap of narration + captions ≥ 97%.
+ */
+function sameScenes(a: Script, b: Script) {
+  const grams = (x: Script) => {
+    const t = x.scenes
+      .map((s) => s.narration + s.caption)
+      .join("")
+      .replace(/\s+/g, "");
+    const g = new Set<string>();
+    for (let i = 0; i < t.length - 1; i++) g.add(t.slice(i, i + 2));
+    return g;
+  };
+  const ga = grams(a);
+  const gb = grams(b);
+  let common = 0;
+  for (const x of ga) if (gb.has(x)) common++;
+  return common / Math.max(1, ga.size + gb.size - common) >= 0.97;
+}
+
 export async function POST(request: Request, { params }: Context) {
   try {
     requireOrigin(request);
@@ -176,22 +197,26 @@ export async function POST(request: Request, { params }: Context) {
             messages: [
               {
                 role: "system",
-                content: `${base.system}\n지금은 새로 쓰지 말고 아래 기존 대본을 사용자 요청대로 고친다. 요청과 관계없는 장면·문장은 글자 하나 바꾸지 말고 그대로 둔다. 같은 JSON 형식 전체를 출력한다.`,
+                content: `${base.system}\n지금은 아래 기존 대본을 '수정 요청'대로 고친다. 수정 요청은 화자 본인이 직접 알려준 내용이라 '실제 경험'보다 우선한다. 요청이 사실을 바로잡는 것이면 그 사실과 어긋나는 모든 장면의 내레이션·자막·visual을 새 사실에 맞게 다시 쓴다. 요청과 관계없는 장면은 그대로 둔다. 요청을 반드시 반영해 기존과 달라져야 한다. 같은 JSON 형식 전체를 출력한다.`,
               },
               {
                 role: "user",
-                content: `${base.user}\n\n기존 대본(JSON):\n${JSON.stringify(current)}\n\n수정 요청: ${input.instruction}`,
+                content: `수정 요청(최우선): ${input.instruction}\n\n${base.user}\n\n기존 대본(JSON):\n${JSON.stringify(current)}\n\n다시 한 번, 수정 요청: ${input.instruction}`,
               },
             ],
             temperature: 0.3,
           });
-          next = parseScript(meta.content, current.topic);
+          const candidate = parseScript(meta.content, current.topic);
+          // A "revision" identical to the current script means the model
+          // ignored the request; try the next model instead of saving it.
+          if (sameScenes(candidate, current)) continue;
+          next = candidate;
           break;
         } catch (error) {
           if (!(error instanceof StudioError) || !error.retryable) throw error;
         }
       }
-      if (!next || !meta) throw new StudioError("SCRIPT_INVALID", true);
+      if (!next || !meta) throw new StudioError("REVISE_NOT_APPLIED", true);
       const revised = next;
       const info = meta;
       await authenticated((tx) =>
