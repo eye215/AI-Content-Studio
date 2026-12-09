@@ -67,6 +67,25 @@ export const json = (data: unknown, status = 200) =>
   });
 export function apiError(error: unknown) {
   const safe = publicError(error);
+  if (safe.code === "INTERNAL_ERROR") {
+    // Server-side log only (Workers Logs); the client still gets the bare code.
+    // Name + first stack frames identify the failing step without payload data.
+    const e = error as {
+      name?: string;
+      message?: string;
+      code?: unknown;
+      stack?: string;
+    };
+    console.error("INTERNAL_ERROR", {
+      name: e?.name,
+      code: typeof e?.code === "string" ? e.code : undefined,
+      message: String(e?.message ?? "").slice(0, 300),
+      stack: String(e?.stack ?? "")
+        .split("\n")
+        .slice(0, 6)
+        .join(" | "),
+    });
+  }
   return json(
     { error: { ...safe, requestId: randomUUID() } },
     statuses[safe.code] ?? 500,
