@@ -24,6 +24,23 @@ export async function GET() {
       { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
+    // Server-side only (Workers Logs): code and message with connection URLs removed.
+    const detail = error as {
+      code?: unknown;
+      message?: unknown;
+      name?: unknown;
+    };
+    console.error("health.database_failure", {
+      reason: databaseFailureReason(error),
+      name: typeof detail?.name === "string" ? detail.name : undefined,
+      code: typeof detail?.code === "string" ? detail.code : undefined,
+      message:
+        typeof detail?.message === "string"
+          ? detail.message
+              .replace(/postgres(ql)?:\/\/\S+/gi, "[url]")
+              .slice(0, 300)
+          : undefined,
+    });
     return NextResponse.json(
       {
         status: "unavailable",
