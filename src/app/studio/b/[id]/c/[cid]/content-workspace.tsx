@@ -22,6 +22,10 @@ export default function ContentWorkspace({
     title: string;
     scenes: Scene[];
   } | null>(null);
+  const [revise, setRevise] = useState("");
+  const [fixing, setFixing] = useState<{ scene: number; text: string } | null>(
+    null,
+  );
   const id = detail.content.id;
   const latest = detail.latest;
   const script = latest?.script ?? null;
@@ -214,6 +218,37 @@ export default function ContentWorkspace({
                 출처 URL은 AI가 제안한 것으로, 게시 전에 직접 확인이 필요합니다.
               </p>
             </details>
+            <form
+              className="revise-box"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (
+                  await run({ action: "revise", instruction: revise }, "revise")
+                )
+                  setRevise("");
+              }}
+            >
+              <label htmlFor="revise">AI에게 대본 수정 요청</label>
+              <textarea
+                id="revise"
+                rows={2}
+                maxLength={500}
+                value={revise}
+                onChange={(e) => setRevise(e.target.value)}
+                placeholder="예: 2번 장면을 더 웃기게, 마지막에 다음 화 예고 한 줄 추가"
+              />
+              <button
+                type="submit"
+                disabled={!!busy || revise.trim().length < 2}
+              >
+                {busy === "revise" ? "수정 중… (최대 1분)" : "수정본 만들기"}
+              </button>
+              <p className="muted small">
+                요청과 관계없는 장면은 그대로 두고 새 버전으로 저장합니다. 그림
+                설명이 바뀐 장면은 이미지를, 내레이션이 바뀌면 음성을 다시
+                만들어야 합니다.
+              </p>
+            </form>
           </>
         )}
         {editing && (
@@ -341,16 +376,72 @@ export default function ContentWorkspace({
                   <p>
                     <strong>{i + 1}.</strong> {s.caption}
                   </p>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={!!busy}
-                    onClick={() =>
-                      run({ action: "image", scene: i + 1 }, `image-${i + 1}`)
-                    }
-                  >
-                    {asset ? "재생성" : "생성"}
-                  </button>
+                  <div className="scene-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      disabled={!!busy}
+                      onClick={() =>
+                        run({ action: "image", scene: i + 1 }, `image-${i + 1}`)
+                      }
+                    >
+                      {asset ? "재생성" : "생성"}
+                    </button>
+                    {asset && fixing?.scene !== i + 1 && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={!!busy}
+                        onClick={() => setFixing({ scene: i + 1, text: "" })}
+                      >
+                        수정 요청
+                      </button>
+                    )}
+                  </div>
+                  {fixing?.scene === i + 1 && (
+                    <form
+                      className="revise-box"
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const ok = await run(
+                          {
+                            action: "image",
+                            scene: i + 1,
+                            instruction: fixing.text,
+                          },
+                          `image-${i + 1}`,
+                        );
+                        if (ok) setFixing(null);
+                      }}
+                    >
+                      <textarea
+                        rows={2}
+                        maxLength={300}
+                        value={fixing.text}
+                        onChange={(e) =>
+                          setFixing({ scene: i + 1, text: e.target.value })
+                        }
+                        placeholder="예: 머리를 포니테일로 묶어줘, 배경을 연습실로, 더 웃는 표정"
+                      />
+                      <div className="scene-actions">
+                        <button
+                          type="button"
+                          className="secondary-button"
+                          onClick={() => setFixing(null)}
+                        >
+                          취소
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={!!busy || fixing.text.trim().length < 2}
+                        >
+                          {busy === `image-${i + 1}`
+                            ? "고치는 중…"
+                            : "반영해서 다시 그리기"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
                 </li>
               );
             })}

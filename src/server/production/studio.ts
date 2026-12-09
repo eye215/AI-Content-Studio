@@ -296,7 +296,7 @@ export function scriptPrompt(
       ? "quiz는 정확히 3문제, sources는 공식 문서 URL만."
       : "",
     isToon(policy) &&
-      "이 브랜드는 손그림 인스타툰이다. visual은 영어로, 주인공(the main character) 한 명의 행동·장소·표정·소품만 묘사한다. 머리색·눈·옷 같은 외형은 쓰지 않는다(고정 설정이 자동으로 붙는다). 노래·연기 연습 장면이면 'all hair tied up in one bun, no loose hair'를 넣는다. 포스터·간판·문서·화면처럼 글자가 생기는 소품은 피하고, 꼭 필요하면 'blank'로 쓴다. 실존 인물·다른 사람 얼굴은 그리지 않는다.",
+      "이 브랜드는 손그림 인스타툰이다. visual은 영어로, 주인공(the main character) 한 명의 행동·장소·표정·소품만 묘사한다. 머리색·눈·체형은 쓰지 않는다(고정 설정이 자동으로 붙는다). 의상은 장면에 맞게 영어로 쓴다: 회사는 'beige collared shirt, ID badge lanyard, laptop bag', 노래·연기·안무 연습은 'hair tied in a high ponytail, black vest over white t-shirt, water bottle', 무대 공연은 'lavender puff-sleeve dress', 일상은 'casual outfit with a coffee cup'. 연습 장면에서는 머리를 반드시 높은 포니테일로 묶는다. 포스터·간판·문서·화면처럼 글자가 생기는 소품은 피하고, 꼭 필요하면 'blank'로 쓴다. 실존 인물·다른 사람 얼굴은 그리지 않는다.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -392,16 +392,23 @@ export function isToon(policy: Policy) {
 }
 // Fixed look of the series character, repeated in every scene prompt so a
 // text-only model stays as close as possible to the character board.
+// Matches the 다해 character board v1.0 (silhouette, hair, palette).
 const TOON_CHARACTER =
-  "Main character: one cute chibi young Korean woman, 2 to 2.5 heads tall, rounded soft body, long dark brown wavy hair, tiny black oval dot eyes, apricot blush cheeks, ivory knit sweater, dark brown pants";
+  "Main character: one cute chubby young Korean woman, 2.3 to 2.5 heads tall, round soft body, voluminous long dark brown wavy perm hair, small black oval dot eyes, peach blush cheeks, small smiling mouth; default outfit is a cream yellow hoodie, charcoal gray pants and white sneakers unless the scene says otherwise; palette brown #6B4A3B, ivory #FFF7B8, peach #FFC7A6, cream #FFDEB7, lavender #C9B4F0";
 export function imagePrompt(policy: Policy, visual: string) {
   const p = production(policy);
   if (isToon(policy)) {
-    const character =
+    let character =
       typeof p.character_prompt_en === "string"
         ? p.character_prompt_en
         : TOON_CHARACTER;
-    return `Warm hand-drawn Korean instatoon webtoon illustration, cream and beige palette, soft brown outlines, subtle paper texture, flat pastel colors, simple clean background, consistent character design. ${character}. Scene: ${visual}. Vertical composition, single panel, blank posters and signs, no text, no writing, no speech bubbles, no letters, no numbers, no logos, not photorealistic, not 3D`;
+    // Practice scenes: the board requires all hair tied, no loose hair.
+    if (/ponytail|tied up|hair tied|\bbun\b/i.test(visual))
+      character = character.replace(
+        "voluminous long dark brown wavy perm hair",
+        "dark brown wavy hair all gathered into one high ponytail, no loose hair falling on the shoulders or back",
+      );
+    return `Warm hand-drawn Korean instatoon webtoon illustration, cream and beige palette, soft brown outlines, subtle paper texture, flat pastel colors, simple clean background, consistent character design. ${character}. Scene: ${visual}. Vertical composition, single panel, blank posters and signs, no text, no writing, no brand logos, no speech bubbles, no letters, no numbers, no logos, not photorealistic, not 3D`;
   }
   const style =
     typeof p.visual_style === "string" && /[a-z]/i.test(p.visual_style)
