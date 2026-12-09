@@ -27,6 +27,9 @@ const errors: Record<string, string> = {
   RENDER_REQUIRED: "완성된 영상이 있어야 승인할 수 있습니다.",
   MEDIA_STORAGE_UNAVAILABLE: "저장소(R2)가 서버에 연결되지 않았습니다.",
   AI_GATEWAY_NOT_CONFIGURED: "AI 연결 설정이 서버에 없습니다.",
+  ANALYSIS_FAILED:
+    "소재 분석 모델(NVIDIA) 응답이 올바르지 않았습니다. 다시 눌러 주세요.",
+  CANDIDATE_BLOCKED: "권리 확인 전이라 아직 만들 수 없는 소재입니다.",
   UNAUTHENTICATED: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
 };
 export const errorLabel = (code: string) =>
