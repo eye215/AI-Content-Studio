@@ -36,3 +36,13 @@ describe("toon image prompts", () => {
     expect(imagePrompt(photo, "a server room")).toContain("tilt-shift");
   });
 });
+
+describe("reference prompts", () => {
+  it("keeps hair down by default and ties it for practice scenes", async () => {
+    const { referencePrompt } = await import("../src/server/production/studio");
+    expect(referencePrompt("she reads on a sofa")).toContain("worn down");
+    expect(referencePrompt("singing, hair tied in a high ponytail")).toContain(
+      "one high ponytail",
+    );
+  });
+});

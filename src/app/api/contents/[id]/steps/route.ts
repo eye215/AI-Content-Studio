@@ -10,7 +10,9 @@ import { candidateContext } from "../../../../../server/production/candidates";
 import {
   gatewayChat,
   gatewaySpeech,
+  generateWithReference,
   mediaBucket,
+  readObject,
   sha256Hex,
   wavDurationMs,
   workersAI,
@@ -18,12 +20,15 @@ import {
 import {
   appendVersion,
   brandPolicy,
+  characterReference,
   DAILY_LIMITS,
   generatedToday,
   imagePrompt,
+  isToon,
   loadContent,
   parseScript,
   queueRender,
+  referencePrompt,
   registerAsset,
   type Script,
   scriptPrompt,
@@ -37,6 +42,7 @@ import {
 // stays open while a model runs.
 type Context = { params: Promise<{ id: string }> };
 const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
+const REFERENCE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b";
 const VOICE = "Charon";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("script") }).strict(),
@@ -92,7 +98,11 @@ export async function POST(request: Request, { params }: Context) {
         input.action === "script" || input.action === "revise"
           ? await candidateContext(tx, contentId)
           : null;
-      return { identity, detail, policy, limits, context };
+      const reference =
+        input.action === "image" && isToon(policy)
+          ? await characterReference(tx, detail.content.channelId)
+          : null;
+      return { identity, detail, policy, limits, context, reference };
     });
     const { identity, detail, policy } = prepared;
     const ws = identity.workspaceId;
@@ -206,18 +216,38 @@ export async function POST(request: Request, { params }: Context) {
       const visual = input.instruction
         ? await reviseVisual(scene.visual, input.instruction)
         : scene.visual;
-      // The model intermittently returns no image; one retry is enough in practice.
-      let out: { image?: string } | undefined;
-      for (let attempt = 0; attempt < 2 && !out?.image; attempt++) {
-        out = (await workersAI()
-          .run(IMAGE_MODEL, {
-            prompt: imagePrompt(policy, visual),
-            steps: 8,
-          })
-          .catch(() => undefined)) as { image?: string } | undefined;
+      let model = IMAGE_MODEL;
+      let image: string | undefined;
+      if (prepared.reference) {
+        // Toon brands draw from the uploaded character board.
+        model = REFERENCE_MODEL;
+        const ref = await readObject(prepared.reference.key);
+        for (let attempt = 0; attempt < 2 && !image; attempt++) {
+          try {
+            image = await generateWithReference(
+              referencePrompt(visual),
+              ref,
+              REFERENCE_MODEL,
+            );
+          } catch (error) {
+            if (!(error instanceof StudioError) || !error.retryable || attempt)
+              throw error;
+          }
+        }
+      } else {
+        // The model intermittently returns no image; one retry is enough in practice.
+        for (let attempt = 0; attempt < 2 && !image; attempt++) {
+          const out = (await workersAI()
+            .run(IMAGE_MODEL, {
+              prompt: imagePrompt(policy, visual),
+              steps: 8,
+            })
+            .catch(() => undefined)) as { image?: string } | undefined;
+          image = out?.image;
+        }
       }
-      if (!out?.image) throw new StudioError("IMAGE_MODEL_FAILED", true);
-      const bytes = Buffer.from(out.image, "base64");
+      if (!image) throw new StudioError("IMAGE_MODEL_FAILED", true);
+      const bytes = Buffer.from(image, "base64");
       const sha = await sha256Hex(bytes);
       const key = `media/${detail.content.channelId}/${contentId}/scene-${input.scene}-${sha.slice(0, 12)}.jpg`;
       await mediaBucket().put(key, bytes, {
@@ -232,7 +262,7 @@ export async function POST(request: Request, { params }: Context) {
           height: 1024,
           provenance: {
             kind: "image",
-            model: IMAGE_MODEL,
+            model,
             provider: "cloudflare-workers-ai",
             scene: input.scene,
             ms: Date.now() - started,
@@ -267,7 +297,7 @@ export async function POST(request: Request, { params }: Context) {
             images: {
               ...(models.images ?? {}),
               [String(input.scene)]: {
-                model: IMAGE_MODEL,
+                model,
                 ms: Date.now() - started,
                 ...(input.instruction
                   ? { instruction: input.instruction }
