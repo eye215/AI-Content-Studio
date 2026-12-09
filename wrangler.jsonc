@@ -6,6 +6,9 @@
   "compatibility_date": "2026-10-13",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "35220dcc8670460fb3d4bd0387cb65be" }
+  ],
   "services": [
     { "binding": "WORKER_SELF_REFERENCE", "service": "ai-content-studio" }
   ],

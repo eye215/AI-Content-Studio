@@ -122,13 +122,26 @@ export async function withWorkspace<T>(
 const shared = globalThis as typeof globalThis & {
   __studioDatabase?: Promise<Database>;
 };
+/**
+ * On Cloudflare Workers, direct pg sockets to the Supabase pooler are closed
+ * mid-handshake ("Connection terminated unexpectedly"). Workers connect through
+ * the HYPERDRIVE binding instead; DATABASE_URL remains the fallback elsewhere.
+ */
+function hostedConnectionString() {
+  if (!isWorkerRuntime()) return undefined;
+  // Same per-request context that @opennextjs/cloudflare's getCloudflareContext() reads.
+  const context = (globalThis as Record<symbol, unknown>)[
+    Symbol.for("__cloudflare-context__")
+  ] as { env?: { HYPERDRIVE?: { connectionString?: string } } } | undefined;
+  return context?.env?.HYPERDRIVE?.connectionString || undefined;
+}
 async function openConfiguredDatabase() {
   const config = readConfig();
   if (config.database === "pglite")
     return openEmbedded(process.env.STUDIO_DATA_DIR ?? ".local/database");
-  if (!process.env.DATABASE_URL)
-    throw new StudioError("DATABASE_NOT_CONFIGURED");
-  return openPostgres(process.env.DATABASE_URL);
+  const url = hostedConnectionString() ?? process.env.DATABASE_URL;
+  if (!url) throw new StudioError("DATABASE_NOT_CONFIGURED");
+  return openPostgres(url);
 }
 export function getDatabase() {
   shared.__studioDatabase ??= openConfiguredDatabase().catch((error) => {
