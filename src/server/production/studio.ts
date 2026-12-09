@@ -232,9 +232,16 @@ export async function appendVersion(
     state?: string;
   },
 ) {
+  // Serialize writers on the parent row: content_versions is append-only for
+  // the runtime role (no UPDATE grant), so it cannot be row-locked itself.
+  const locked = await tx.query(
+    "SELECT id FROM studio.contents WHERE id = $1 FOR UPDATE",
+    [contentId],
+  );
+  if (!locked.rows.length) throw new StudioError("NOT_FOUND");
   const prev = await tx.query<VersionRow>(
     `SELECT id, version, script_json, timeline_json, model_versions_json, created_at
-     FROM studio.content_versions WHERE content_id = $1 ORDER BY version DESC LIMIT 1 FOR UPDATE`,
+     FROM studio.content_versions WHERE content_id = $1 ORDER BY version DESC LIMIT 1`,
     [contentId],
   );
   const last = prev.rows[0];
