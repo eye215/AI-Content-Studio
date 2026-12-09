@@ -26,7 +26,18 @@ export async function GET() {
       message?: unknown;
     };
     const message = typeof failure?.message === "string" ? failure.message : "";
+    let detail = message.replace(/postgres(?:ql)?:\/\/[^\s]+/gi, "[database]");
+    try {
+      const password = new URL(process.env.DATABASE_URL || "").password;
+      if (password)
+        detail = detail
+          .replaceAll(password, "[redacted]")
+          .replaceAll(decodeURIComponent(password), "[redacted]");
+    } catch {
+      detail = "configuration error";
+    }
     console.error("studio_health_failure", {
+      detail: detail.slice(0, 300),
       code:
         typeof failure?.code === "string" &&
         /^[A-Z0-9_]{1,60}$/.test(failure.code)
