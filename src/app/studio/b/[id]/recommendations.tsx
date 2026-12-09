@@ -57,9 +57,18 @@ export default function Recommendations({ brandId }: { brandId: string }) {
     stop.current = false;
     try {
       let next = data;
+      let failures = 0;
       // Each request scores one batch; keep going until all topics are scored.
+      // A failed batch (free model hiccup) is retried a few times before giving up.
       while (!stop.current) {
-        next = await call(brandId, { action: "analyze" });
+        try {
+          next = await call(brandId, { action: "analyze" });
+          failures = 0;
+        } catch (e) {
+          if (++failures >= 3) throw e;
+          await new Promise((r) => setTimeout(r, 2000 * failures));
+          continue;
+        }
         setData(next);
         if (next.analyzed >= next.total) break;
       }
