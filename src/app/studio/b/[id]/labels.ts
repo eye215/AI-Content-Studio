@@ -32,6 +32,8 @@ const errors: Record<string, string> = {
   CANDIDATE_BLOCKED: "권리 확인 전이라 아직 만들 수 없는 소재입니다.",
   REFERENCE_TYPE_INVALID: "JPG, PNG, WEBP 이미지만 올릴 수 있습니다.",
   REFERENCE_TOO_LARGE: "10MB 이하 이미지만 올릴 수 있습니다.",
+  IMAGE_PROMPT_REVISE_FAILED:
+    "수정 요청을 이미지 프롬프트로 바꾸지 못했습니다. 다시 시도해 주세요.",
   UNAUTHENTICATED: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
 };
 export const errorLabel = (code: string) =>

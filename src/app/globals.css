@@ -2058,3 +2058,29 @@ input[type="radio"] {
 .refs-upload.is-busy {
   opacity: 0.6;
 }
+
+/* Prompt-based revisions */
+.revise-box {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--mint);
+}
+.revise-box label {
+  font-weight: 700;
+}
+.revise-box textarea {
+  width: 100%;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

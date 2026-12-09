@@ -60,6 +60,14 @@ const schema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("image"),
       scene: z.number().int().min(1).max(10),
+      // Free-text correction ("머리를 묶어줘") applied to this scene's prompt.
+      instruction: z.string().trim().min(2).max(300).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("revise"),
+      instruction: z.string().trim().min(2).max(500),
     })
     .strict(),
   z.object({ action: z.literal("voice") }).strict(),
@@ -81,7 +89,7 @@ export async function POST(request: Request, { params }: Context) {
         voice: await generatedToday(tx, "voice"),
       };
       const context =
-        input.action === "script"
+        input.action === "script" || input.action === "revise"
           ? await candidateContext(tx, contentId)
           : null;
       return { identity, detail, policy, limits, context };
@@ -135,25 +143,58 @@ export async function POST(request: Request, { params }: Context) {
         title: input.title,
         scenes: input.scenes,
       });
-      const old = latest.script;
-      const narrationChanged =
-        old.scenes.length !== next.scenes.length ||
-        old.scenes.some((s, i) => s.narration !== next.scenes[i].narration);
-      const images: Record<string, string> = {};
-      next.scenes.forEach((s, i) => {
-        const prev = old.scenes[i];
-        const asset = latest.timeline.images[String(i + 1)];
-        if (prev && prev.visual === s.visual && asset)
-          images[String(i + 1)] = asset;
-      });
       await authenticated((tx) =>
         appendVersion(tx, ws, contentId, {
           script: next,
-          timeline: {
-            images,
-            voice: narrationChanged ? undefined : latest.timeline.voice,
-          },
+          timeline: carryOver(latest.script!, next, latest.timeline),
           models: { edited: new Date().toISOString() },
+        }),
+      );
+    } else if (input.action === "revise") {
+      if (!latest?.script) throw new StudioError("SCRIPT_REQUIRED");
+      const current = latest.script;
+      const base = scriptPrompt(policy, current.topic, prepared.context);
+      let next: Script | undefined;
+      let meta: Awaited<ReturnType<typeof gatewayChat>> | undefined;
+      for (const model of [
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "z-ai/glm-5.3-flash",
+      ]) {
+        try {
+          meta = await gatewayChat({
+            model,
+            messages: [
+              {
+                role: "system",
+                content: `${base.system}\n지금은 새로 쓰지 말고 아래 기존 대본을 사용자 요청대로 고친다. 요청과 관계없는 장면·문장은 글자 하나 바꾸지 말고 그대로 둔다. 같은 JSON 형식 전체를 출력한다.`,
+              },
+              {
+                role: "user",
+                content: `${base.user}\n\n기존 대본(JSON):\n${JSON.stringify(current)}\n\n수정 요청: ${input.instruction}`,
+              },
+            ],
+            temperature: 0.3,
+          });
+          next = parseScript(meta.content, current.topic);
+          break;
+        } catch (error) {
+          if (!(error instanceof StudioError) || !error.retryable) throw error;
+        }
+      }
+      if (!next || !meta) throw new StudioError("SCRIPT_INVALID", true);
+      const revised = next;
+      const info = meta;
+      await authenticated((tx) =>
+        appendVersion(tx, ws, contentId, {
+          script: revised,
+          timeline: carryOver(current, revised, latest.timeline),
+          models: {
+            revised: {
+              model: info.model,
+              ms: info.ms,
+              instruction: input.instruction,
+            },
+          },
         }),
       );
     } else if (input.action === "image") {
@@ -162,8 +203,11 @@ export async function POST(request: Request, { params }: Context) {
       if (prepared.limits.image >= DAILY_LIMITS.image)
         throw new StudioError("IMAGE_DAILY_LIMIT");
       const started = Date.now();
+      const visual = input.instruction
+        ? await reviseVisual(scene.visual, input.instruction)
+        : scene.visual;
       const out = (await workersAI().run(IMAGE_MODEL, {
-        prompt: imagePrompt(policy, scene.visual),
+        prompt: imagePrompt(policy, visual),
         steps: 8,
       })) as { image?: string };
       if (!out?.image) throw new StudioError("IMAGE_MODEL_FAILED", true);
@@ -199,7 +243,19 @@ export async function POST(request: Request, { params }: Context) {
         const models = (fresh.latest?.models ?? {}) as {
           images?: Record<string, unknown>;
         };
+        // A corrected prompt becomes the scene's prompt in the new version.
+        const freshScript = fresh.latest?.script;
+        const script =
+          input.instruction && freshScript
+            ? {
+                ...freshScript,
+                scenes: freshScript.scenes.map((s, i) =>
+                  i === input.scene - 1 ? { ...s, visual } : s,
+                ),
+              }
+            : undefined;
         await appendVersion(tx, ws, contentId, {
+          script,
           timeline,
           models: {
             images: {
@@ -207,6 +263,9 @@ export async function POST(request: Request, { params }: Context) {
               [String(input.scene)]: {
                 model: IMAGE_MODEL,
                 ms: Date.now() - started,
+                ...(input.instruction
+                  ? { instruction: input.instruction }
+                  : {}),
               },
             },
           },
@@ -274,4 +333,44 @@ export async function POST(request: Request, { params }: Context) {
   } catch (error) {
     return apiError(error);
   }
+}
+
+/** Keep scene images whose prompt is unchanged; keep the voice only if no narration changed. */
+function carryOver(old: Script, next: Script, timeline: Timeline): Timeline {
+  const narrationChanged =
+    old.scenes.length !== next.scenes.length ||
+    old.scenes.some((s, i) => s.narration !== next.scenes[i].narration);
+  const images: Record<string, string> = {};
+  next.scenes.forEach((s, i) => {
+    const asset = timeline.images[String(i + 1)];
+    if (old.scenes[i]?.visual === s.visual && asset)
+      images[String(i + 1)] = asset;
+  });
+  return { images, voice: narrationChanged ? undefined : timeline.voice };
+}
+
+/** Merge a (usually Korean) correction into the scene's English image prompt. */
+async function reviseVisual(visual: string, instruction: string) {
+  const out = await gatewayChat({
+    messages: [
+      {
+        role: "system",
+        content:
+          "You edit English prompts for an image model. Apply the user's correction (it may be in Korean) to the prompt and output only the new English prompt, one paragraph, no quotes, no explanation. Rewrite or remove any phrase that conflicts with the correction (never keep both). Keep everything the correction does not mention. Do not describe the main character's hair color, eyes or body unless the correction asks.",
+      },
+      {
+        role: "user",
+        content: `Prompt: ${visual}\nCorrection: ${instruction}`,
+      },
+    ],
+    maxTokens: 600,
+    temperature: 0.2,
+  });
+  const text = out.content
+    .replace(/^["'`\s]+|["'`\s]+$/g, "")
+    .trim()
+    .slice(0, 1200);
+  if (text.length < 10)
+    throw new StudioError("IMAGE_PROMPT_REVISE_FAILED", true);
+  return text;
 }
