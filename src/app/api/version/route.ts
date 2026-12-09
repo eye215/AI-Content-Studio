@@ -4,6 +4,7 @@ export function GET() {
   return Response.json(
     {
       service: "ai-content-studio",
+      runtimeFix: "request-scoped-db-v1",
       revision: value && /^[a-f0-9]{40}$/.test(value) ? value : null,
       build: process.env.STUDIO_BUILD_TIME ?? null,
       worktreeDirty:

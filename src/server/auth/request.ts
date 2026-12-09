@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getDatabase, type SqlTransaction } from "../db/database";
+import { type SqlTransaction, withDatabase } from "../db/database";
 import { StudioError } from "../errors";
 import { readOwner } from "./owner";
 import {
@@ -16,5 +16,5 @@ export async function authenticated<T>(
   if (!owner) throw new StudioError("AUTH_NOT_CONFIGURED");
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   decodeSession(token, owner);
-  return withSession(await getDatabase(), token, owner, fn);
+  return withDatabase((db) => withSession(db, token, owner, fn));
 }

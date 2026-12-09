@@ -6,12 +6,24 @@ const schema = z.object({
   monthlyBudgetMinor: z.coerce.number().int().nonnegative().default(0),
 });
 
+export function isWorkerRuntime(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+) {
+  return (
+    env.STUDIO_RUNTIME === "cloudflare" ||
+    (typeof navigator !== "undefined" &&
+      navigator.userAgent === "Cloudflare-Workers")
+  );
+}
+
 export function readConfig(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   const parsed = schema.safeParse({
-    database: env.STUDIO_DATABASE,
-    deployment: env.STUDIO_DEPLOYMENT,
+    database:
+      env.STUDIO_DATABASE ?? (isWorkerRuntime(env) ? "postgres" : undefined),
+    deployment:
+      env.STUDIO_DEPLOYMENT ?? (isWorkerRuntime(env) ? "hosted" : undefined),
     monthlyBudgetMinor: env.STUDIO_MONTHLY_BUDGET_MINOR,
   });
   if (!parsed.success) throw new Error("INVALID_SERVER_CONFIGURATION");
