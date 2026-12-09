@@ -27,7 +27,9 @@ function safeEqual(a: string, b: string) {
 function wav(pcm: Uint8Array, rate: number) {
   const h = new DataView(new ArrayBuffer(44));
   const w = (o: number, s: string) =>
-    [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    [...s].forEach((c, i) => {
+      h.setUint8(o + i, c.charCodeAt(0));
+    });
   w(0, "RIFF");
   h.setUint32(4, 36 + pcm.length, true);
   w(8, "WAVE");
@@ -57,12 +59,17 @@ async function chat(body: Record<string, unknown>) {
   if (!key) return json({ error: "nvidia_key_missing" }, 500);
   const model = String(body.model ?? "nvidia/nemotron-3.5-lightning-30b-a3b");
   if (!CHAT_MODELS.has(model)) return json({ error: "model_not_allowed" }, 400);
-  const messages = Array.isArray(body.messages) ? body.messages.slice(0, 8) : [];
+  const messages = Array.isArray(body.messages)
+    ? body.messages.slice(0, 8)
+    : [];
   if (!messages.length) return json({ error: "messages_required" }, 400);
   const started = Date.now();
   const r = await fetch(NVIDIA, {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+    },
     body: JSON.stringify({
       model,
       messages,
@@ -75,7 +82,11 @@ async function chat(body: Record<string, unknown>) {
   const content = d?.choices?.[0]?.message?.content;
   if (!r.ok || typeof content !== "string" || !content.trim())
     return json(
-      { error: "nvidia_failed", status: r.status, detail: String(d?.detail ?? d?.error?.message ?? "").slice(0, 300) },
+      {
+        error: "nvidia_failed",
+        status: r.status,
+        detail: String(d?.detail ?? d?.error?.message ?? "").slice(0, 300),
+      },
       502,
     );
   return json({
@@ -103,7 +114,9 @@ async function tts(body: Record<string, unknown>) {
       generationConfig: {
         responseModalities: ["AUDIO"],
         speechConfig: {
-          voiceConfig: { prebuiltVoiceConfig: { voiceName: String(body.voice ?? "Charon") } },
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: String(body.voice ?? "Charon") },
+          },
         },
       },
     }),
@@ -121,7 +134,9 @@ async function tts(body: Record<string, unknown>) {
       },
       r.status === 429 ? 429 : 502,
     );
-  const pcm = Uint8Array.from(atob(part.inlineData.data), (c) => c.charCodeAt(0));
+  const pcm = Uint8Array.from(atob(part.inlineData.data), (c) =>
+    c.charCodeAt(0),
+  );
   const m = /rate=(\d+)/.exec(part.inlineData.mimeType ?? "");
   return new Response(wav(pcm, m ? Number(m[1]) : 24000), {
     headers: { "Content-Type": "audio/wav", "x-model": model },
@@ -130,18 +145,27 @@ async function tts(body: Record<string, unknown>) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
-  if (!safeEqual(req.headers.get("x-studio-token") ?? "", Deno.env.get("STUDIO_MEDIA_TOKEN") ?? ""))
+  if (
+    !safeEqual(
+      req.headers.get("x-studio-token") ?? "",
+      Deno.env.get("STUDIO_MEDIA_TOKEN") ?? "",
+    )
+  )
     return json({ error: "unauthorized" }, 401);
   const body = await req.json().catch(() => ({}));
   if (body.action === "chat") return chat(body);
   if (body.action === "tts") return tts(body);
   if (body.action === "models") {
     const key = Deno.env.get("Gemini-api") ?? "";
-    const r = await fetch(`${GEMINI}/models?pageSize=200`, { headers: { "x-goog-api-key": key } });
+    const r = await fetch(`${GEMINI}/models?pageSize=200`, {
+      headers: { "x-goog-api-key": key },
+    });
     const d = await r.json();
     return json({
       status: r.status,
-      models: (d.models ?? []).map((m: { name: string }) => m.name).filter((n: string) => /tts/i.test(n)),
+      models: (d.models ?? [])
+        .map((m: { name: string }) => m.name)
+        .filter((n: string) => /tts/i.test(n)),
     });
   }
   return json({ error: "unknown_action" }, 400);
