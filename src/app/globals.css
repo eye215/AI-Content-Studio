@@ -2084,3 +2084,21 @@ input[type="radio"] {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* Own image upload per scene */
+.upload-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+.upload-button input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.upload-button.is-busy {
+  opacity: 0.6;
+  pointer-events: none;
+}

@@ -60,6 +60,45 @@ export default function ContentWorkspace({
     },
     [id],
   );
+  const [copied, setCopied] = useState<number | null>(null);
+  /** Copies a ready-to-paste drawing request for the ChatGPT app. */
+  async function copyPrompt(n: number, s: Scene) {
+    const text = [
+      `${n}번 장면을 세로 9:16 이미지 한 장으로 그려줘.`,
+      "첨부한 캐릭터 보드의 캐릭터와 그림체를 그대로 유지해줘.",
+      `장면: ${s.visual}`,
+      `이 장면의 자막: "${s.caption}" (자막 글자는 그림에 넣지 마)`,
+      "이미지 안에 글자·말풍선·로고는 넣지 마.",
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(n);
+      setTimeout(() => setCopied((c) => (c === n ? null : c)), 2000);
+    } catch {
+      window.prompt("아래 내용을 길게 눌러 복사하세요", text);
+    }
+  }
+
+  async function uploadScene(n: number, file: File | undefined) {
+    if (!file) return;
+    setBusy(`image-${n}`);
+    setError("");
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch(`/api/contents/${id}/scenes/${n}`, {
+        method: "POST",
+        body,
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error?.code ?? "FAILED");
+      setDetail(data as ContentDetail);
+    } catch (e) {
+      setError(errorLabel((e as Error).message));
+    } finally {
+      setBusy("");
+    }
+  }
   async function generateMissingImages() {
     if (!script) return;
     for (let n = 1; n <= script.scenes.length; n++) {
@@ -387,6 +426,27 @@ export default function ContentWorkspace({
                     >
                       {asset ? "재생성" : "생성"}
                     </button>
+                    <label
+                      className={`secondary-button upload-button${busy ? " is-busy" : ""}`}
+                    >
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={!!busy}
+                        onChange={(e) => {
+                          uploadScene(i + 1, e.target.files?.[0]);
+                          e.target.value = "";
+                        }}
+                      />
+                      내 이미지 올리기
+                    </label>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => copyPrompt(i + 1, s)}
+                    >
+                      {copied === i + 1 ? "복사됨 ✓" : "그림 요청문 복사"}
+                    </button>
                     {asset && fixing?.scene !== i + 1 && (
                       <button
                         type="button"
@@ -448,8 +508,10 @@ export default function ContentWorkspace({
           </ul>
         )}
         <p className="muted small">
-          Cloudflare Workers AI 무료 한도 내 · 캐릭터 보드가 있는 브랜드는
-          보드를 보고 그림(FLUX.2 klein) · 하루 28장 제한
+          장면마다 고르세요: <strong>생성</strong>(AI가 그림, 하루 28장 무료)
+          또는 <strong>내 이미지 올리기</strong>(한도 없음). ChatGPT로 그릴 땐
+          &ldquo;그림 요청문 복사&rdquo; → ChatGPT에 캐릭터 보드와 함께 붙여넣기
+          → 사진 저장 → 올리기.
         </p>
       </section>
 
