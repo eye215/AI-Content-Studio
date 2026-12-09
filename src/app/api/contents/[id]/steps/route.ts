@@ -206,10 +206,16 @@ export async function POST(request: Request, { params }: Context) {
       const visual = input.instruction
         ? await reviseVisual(scene.visual, input.instruction)
         : scene.visual;
-      const out = (await workersAI().run(IMAGE_MODEL, {
-        prompt: imagePrompt(policy, visual),
-        steps: 8,
-      })) as { image?: string };
+      // The model intermittently returns no image; one retry is enough in practice.
+      let out: { image?: string } | undefined;
+      for (let attempt = 0; attempt < 2 && !out?.image; attempt++) {
+        out = (await workersAI()
+          .run(IMAGE_MODEL, {
+            prompt: imagePrompt(policy, visual),
+            steps: 8,
+          })
+          .catch(() => undefined)) as { image?: string } | undefined;
+      }
       if (!out?.image) throw new StudioError("IMAGE_MODEL_FAILED", true);
       const bytes = Buffer.from(out.image, "base64");
       const sha = await sha256Hex(bytes);

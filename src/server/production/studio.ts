@@ -381,7 +381,9 @@ export async function generatedToday(tx: SqlTransaction, kind: string) {
   );
   return Number(r.rows[0]?.n ?? 0);
 }
-export const DAILY_LIMITS = { image: 60, voice: 12 } as const;
+// Workers AI free allocation is 10,000 neurons/day; one FLUX.1 schnell
+// 1024x1024 image at 8 steps measured ~326 neurons, so 28 images stay free.
+export const DAILY_LIMITS = { image: 28, voice: 12 } as const;
 
 /** Hand-drawn toon brands (e.g. 다해) must not get the photoreal diorama look. */
 export function isToon(policy: Policy) {
@@ -392,9 +394,15 @@ export function isToon(policy: Policy) {
 }
 // Fixed look of the series character, repeated in every scene prompt so a
 // text-only model stays as close as possible to the character board.
-// Matches the 다해 character board v1.0 (silhouette, hair, palette).
-const TOON_CHARACTER =
-  "Main character: one cute chubby young Korean woman, 2.3 to 2.5 heads tall, round soft body, voluminous long dark brown wavy perm hair, small black oval dot eyes, peach blush cheeks, small smiling mouth; default outfit is a cream yellow hoodie, charcoal gray pants and white sneakers unless the scene says otherwise; palette brown #6B4A3B, ivory #FFF7B8, peach #FFC7A6, cream #FFDEB7, lavender #C9B4F0";
+// Tuned against the 다해 character board v1.0 by side-by-side comparison
+// (emoticon doodle style keeps the board's simple dot eyes and round chibi body).
+const TOON_STYLE =
+  "Simple cute doodle-style illustration, Korean KakaoTalk emoticon character style";
+const TOON_HAIR_DOWN =
+  "Hair: very long dark chocolate brown hair (#6B4A3B, not orange, not blonde, not caramel) with big loose soft waves, thick and voluminous, getting wider and fuller toward the ends, reaching past her hips, soft side-swept bangs, hair worn down, smooth not frizzy.";
+const TOON_HAIR_TIED =
+  "Hair: dark chocolate brown hair (#6B4A3B) all gathered into one high ponytail tied with a hair tie, no loose hair falling on the shoulders or back, soft side-swept bangs.";
+const TOON_CHARACTER = `Main character: cute plump chibi young Korean woman, 2.5 heads tall, big round face, short stubby limbs, rounded chubby body. ${TOON_HAIR_DOWN} Face: two plain solid black vertical oval eyes, no eyelashes, round peach blush circles, tiny smiling mouth. Default outfit unless the scene says otherwise: loose pale cream beige hoodie (#FFE8C8) with the hood down and two drawstrings, dark charcoal gray pants, white sneakers`;
 export function imagePrompt(policy: Policy, visual: string) {
   const p = production(policy);
   if (isToon(policy)) {
@@ -404,11 +412,8 @@ export function imagePrompt(policy: Policy, visual: string) {
         : TOON_CHARACTER;
     // Practice scenes: the board requires all hair tied, no loose hair.
     if (/ponytail|tied up|hair tied|\bbun\b/i.test(visual))
-      character = character.replace(
-        "voluminous long dark brown wavy perm hair",
-        "dark brown wavy hair all gathered into one high ponytail, no loose hair falling on the shoulders or back",
-      );
-    return `Warm hand-drawn Korean instatoon webtoon illustration, cream and beige palette, soft brown outlines, subtle paper texture, flat pastel colors, simple clean background, consistent character design. ${character}. Scene: ${visual}. Vertical composition, single panel, blank posters and signs, no text, no writing, no brand logos, no speech bubbles, no letters, no numbers, no logos, not photorealistic, not 3D`;
+      character = character.replace(TOON_HAIR_DOWN, TOON_HAIR_TIED);
+    return `${TOON_STYLE}: ${character}. Scene: ${visual}. Single panel, simple background matching the scene, blank posters and signs. Clean warm brown outlines, flat soft pastel colors, minimal shading. No text, no letters, no numbers, no brand logos, no speech bubbles, not anime, not photorealistic, not 3D`;
   }
   const style =
     typeof p.visual_style === "string" && /[a-z]/i.test(p.visual_style)

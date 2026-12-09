@@ -15,7 +15,7 @@ const errors: Record<string, string> = {
   SCRIPT_MODEL_FAILED: "대본 모델(NVIDIA) 호출이 실패했습니다.",
   SCRIPT_REQUIRED: "먼저 대본을 만들어 주세요.",
   IMAGE_DAILY_LIMIT:
-    "오늘 무료 이미지 생성 한도(60장)에 도달했습니다. 내일 다시 시도하세요.",
+    "오늘 무료 이미지 생성 한도(28장)에 도달했습니다. 내일 다시 시도하세요.",
   IMAGE_MODEL_FAILED: "이미지 생성(Workers AI)이 실패했습니다.",
   IMAGE_RUNTIME_UNAVAILABLE: "이미지 생성 기능이 서버에 연결되지 않았습니다.",
   VOICE_DAILY_LIMIT:

@@ -1,7 +1,7 @@
 // studio-media: server-side AI gateway for the web studio.
 // - action "chat": NVIDIA text models (allowlisted, verified free) for scripts and posts.
 // - action "tts":  Korean narration via Gemini TTS (free tier), returned as WAV.
-// - action "models": lists the Gemini TTS models this key can use.
+// - action "models": lists the Gemini TTS and image models this key can use.
 // Keys stay in Supabase secrets (NVIDIA_AI_API_KEY, Gemini-api). Callers must send
 // the shared STUDIO_MEDIA_TOKEN in x-studio-token; the Worker holds it as a secret.
 
@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
       status: r.status,
       models: (d.models ?? [])
         .map((m: { name: string }) => m.name)
-        .filter((n: string) => /tts/i.test(n)),
+        .filter((n: string) => /tts|image/i.test(n)),
     });
   }
   return json({ error: "unknown_action" }, 400);

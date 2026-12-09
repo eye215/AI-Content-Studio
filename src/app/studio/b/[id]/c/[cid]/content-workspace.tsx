@@ -448,7 +448,7 @@ export default function ContentWorkspace({
           </ul>
         )}
         <p className="muted small">
-          Cloudflare Workers AI · FLUX.1 schnell (무료 한도 내, 하루 60장 제한)
+          Cloudflare Workers AI · FLUX.1 schnell (무료 한도 내, 하루 28장 제한)
         </p>
       </section>
 
