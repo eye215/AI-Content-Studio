@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { Pool } from "pg";
 import { z } from "zod";
-import { readConfig } from "../config";
+import { isWorkerRuntime, readConfig } from "../config";
 import { StudioError } from "../errors";
 
 export interface SqlTransaction {
@@ -43,7 +43,7 @@ export async function openPostgres(
 ): Promise<Database> {
   const pool = new Pool({
     connectionString: url,
-    max: 5,
+    max: isWorkerRuntime() ? 1 : 5,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 5_000,
   });
@@ -122,17 +122,43 @@ export async function withWorkspace<T>(
 const shared = globalThis as typeof globalThis & {
   __studioDatabase?: Promise<Database>;
 };
+/**
+ * On Cloudflare Workers, direct pg sockets to the Supabase pooler are closed
+ * mid-handshake ("Connection terminated unexpectedly"). Workers connect through
+ * the HYPERDRIVE binding instead; DATABASE_URL remains the fallback elsewhere.
+ */
+function hostedConnectionString() {
+  if (!isWorkerRuntime()) return undefined;
+  // Same per-request context that @opennextjs/cloudflare's getCloudflareContext() reads.
+  const context = (globalThis as Record<symbol, unknown>)[
+    Symbol.for("__cloudflare-context__")
+  ] as { env?: { HYPERDRIVE?: { connectionString?: string } } } | undefined;
+  return context?.env?.HYPERDRIVE?.connectionString || undefined;
+}
+async function openConfiguredDatabase() {
+  const config = readConfig();
+  if (config.database === "pglite")
+    return openEmbedded(process.env.STUDIO_DATA_DIR ?? ".local/database");
+  const url = hostedConnectionString() ?? process.env.DATABASE_URL;
+  if (!url) throw new StudioError("DATABASE_NOT_CONFIGURED");
+  return openPostgres(url);
+}
 export function getDatabase() {
-  shared.__studioDatabase ??= (async () => {
-    const config = readConfig();
-    if (config.database === "pglite")
-      return openEmbedded(process.env.STUDIO_DATA_DIR ?? ".local/database");
-    if (!process.env.DATABASE_URL)
-      throw new StudioError("DATABASE_NOT_CONFIGURED");
-    return openPostgres(process.env.DATABASE_URL);
-  })().catch((error) => {
+  shared.__studioDatabase ??= openConfiguredDatabase().catch((error) => {
     shared.__studioDatabase = undefined;
     throw error;
   });
   return shared.__studioDatabase;
+}
+/** Workers sockets belong to one request; never reuse a pool from a previous request. */
+export async function withDatabase<T>(
+  fn: (db: Database) => Promise<T>,
+): Promise<T> {
+  if (!isWorkerRuntime()) return fn(await getDatabase());
+  const db = await openConfiguredDatabase();
+  try {
+    return await fn(db);
+  } finally {
+    await db.close();
+  }
 }

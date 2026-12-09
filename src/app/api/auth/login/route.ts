@@ -8,7 +8,7 @@ import {
   requireOrigin,
   SESSION_COOKIE,
 } from "../../../../server/auth/session";
-import { getDatabase } from "../../../../server/db/database";
+import { withDatabase } from "../../../../server/db/database";
 import { StudioError } from "../../../../server/errors";
 import { apiError, json, requestJson } from "../../../../server/http";
 
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     );
     if (!(await passwordMatches(owner, password)))
       throw new StudioError("INVALID_CREDENTIALS");
-    const session = await createSession(await getDatabase(), owner);
+    const session = await withDatabase((db) => createSession(db, owner));
     (await cookies()).set(SESSION_COOKIE, session.token, {
       httpOnly: true,
       secure: authConfig().secure,

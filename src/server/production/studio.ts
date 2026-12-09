@@ -1,0 +1,430 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { SqlTransaction } from "../db/database";
+import { StudioError } from "../errors";
+
+/**
+ * Web production pipeline, driven by each brand's active policy:
+ * topic → script (NVIDIA) → scene images (Workers AI) → narration (Gemini TTS)
+ * → render (GitHub Actions FFmpeg) → review/approve. Every change appends an
+ * immutable content_versions row, so earlier versions stay viewable.
+ */
+export const TEMPLATE_VERSION = "studio-web-v1";
+const sceneSchema = z.object({
+  narration: z.string().trim().min(1).max(600),
+  caption: z.string().trim().min(1).max(80),
+  visual: z.string().trim().min(1).max(1200),
+});
+export const scriptSchema = z.object({
+  topic: z.string().trim().min(1).max(200),
+  title: z.string().trim().min(1).max(120),
+  hookKeyword: z.string().trim().max(40).default(""),
+  scenes: z.array(sceneSchema).min(2).max(10),
+  post: z
+    .object({
+      caption: z.string().trim().max(2200).default(""),
+      hashtags: z.array(z.string().trim().max(60)).max(30).default([]),
+    })
+    .default({ caption: "", hashtags: [] }),
+  quiz: z
+    .array(
+      z.object({
+        q: z.string().trim().min(1).max(300),
+        choices: z.array(z.string().trim().min(1).max(200)).min(2).max(5),
+        answer: z.number().int().min(1).max(5),
+        explain: z.string().trim().max(600).default(""),
+      }),
+    )
+    .max(5)
+    .default([]),
+  sources: z.array(z.string().trim().max(500)).max(10).default([]),
+});
+export type Script = z.infer<typeof scriptSchema>;
+export type Timeline = {
+  images: Record<string, string>; // scene index (1-based) → media asset id
+  voice?: { assetId: string; durationMs: number; voice: string };
+};
+export type ContentSummary = {
+  id: string;
+  title: string;
+  state: string;
+  createdAt: string;
+  versions: number;
+};
+
+type Policy = {
+  channelId: string;
+  name: string;
+  policyId: string;
+  concept: string;
+  audience: string;
+  tone: string;
+  language: string;
+  brand: Record<string, unknown>;
+};
+export async function brandPolicy(
+  tx: SqlTransaction,
+  channelId: string,
+): Promise<Policy> {
+  const r = await tx.query<{
+    id: string;
+    name: string;
+    policy_id: string;
+    concept: string;
+    audience: string;
+    tone: string;
+    language: string;
+    brand_json: Record<string, unknown>;
+  }>(
+    `SELECT c.id, c.name, p.id AS policy_id, p.concept, p.audience, p.tone, p.language, p.brand_json
+     FROM studio.channels c JOIN studio.channel_policies p ON p.id = c.active_policy_id
+     WHERE c.id = $1 AND c.status <> 'archived'`,
+    [channelId],
+  );
+  const row = r.rows[0];
+  if (!row) throw new StudioError("NOT_FOUND");
+  return {
+    channelId: row.id,
+    name: row.name,
+    policyId: row.policy_id,
+    concept: row.concept,
+    audience: row.audience,
+    tone: row.tone,
+    language: row.language,
+    brand: row.brand_json ?? {},
+  };
+}
+const production = (p: Policy) =>
+  (p.brand.production_policy ?? {}) as Record<string, unknown>;
+
+export async function listContents(tx: SqlTransaction, channelId: string) {
+  const r = await tx.query<{
+    id: string;
+    title: string;
+    state: string;
+    created_at: Date;
+    versions: string;
+  }>(
+    `SELECT c.id, c.title, c.state, c.created_at, count(v.id) AS versions
+     FROM studio.contents c LEFT JOIN studio.content_versions v ON v.content_id = c.id
+     WHERE c.channel_id = $1 GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100`,
+    [channelId],
+  );
+  return r.rows.map<ContentSummary>((row) => ({
+    id: row.id,
+    title: row.title,
+    state: row.state,
+    createdAt: new Date(row.created_at).toISOString(),
+    versions: Number(row.versions),
+  }));
+}
+
+export async function createContent(
+  tx: SqlTransaction,
+  workspaceId: string,
+  channelId: string,
+  topic: string,
+) {
+  const policy = await brandPolicy(tx, channelId);
+  const fingerprint = createHash("sha256")
+    .update(`${channelId}:${topic}:${randomUUID()}`)
+    .digest("hex");
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO studio.contents(workspace_id, channel_id, title, state, policy_id, fingerprint)
+     VALUES ($1,$2,$3,'draft',$4,$5) RETURNING id`,
+    [workspaceId, channelId, topic, policy.policyId, fingerprint],
+  );
+  return r.rows[0].id;
+}
+
+type VersionRow = {
+  id: string;
+  version: number;
+  script_json: Record<string, unknown>;
+  timeline_json: Record<string, unknown>;
+  model_versions_json: Record<string, unknown>;
+  created_at: Date;
+};
+export async function loadContent(tx: SqlTransaction, contentId: string) {
+  const c = await tx.query<{
+    id: string;
+    channel_id: string;
+    title: string;
+    state: string;
+    created_at: Date;
+  }>(
+    "SELECT id, channel_id, title, state, created_at FROM studio.contents WHERE id = $1",
+    [contentId],
+  );
+  const content = c.rows[0];
+  if (!content) throw new StudioError("NOT_FOUND");
+  const v = await tx.query<VersionRow>(
+    `SELECT id, version, script_json, timeline_json, model_versions_json, created_at
+     FROM studio.content_versions WHERE content_id = $1 ORDER BY version DESC LIMIT 30`,
+    [contentId],
+  );
+  const latest = v.rows[0];
+  const script = latest ? scriptSchema.safeParse(latest.script_json) : null;
+  const timeline = (latest?.timeline_json ?? { images: {} }) as Timeline;
+  const renders = latest
+    ? (
+        await tx.query<{
+          id: string;
+          version_id: string;
+          status: string;
+          duration_ms: string | null;
+          created_at: Date;
+          qc_json: Record<string, unknown>;
+        }>(
+          `SELECT r.id, r.version_id, r.status, r.duration_ms, r.created_at, r.qc_json
+           FROM studio.renders r JOIN studio.content_versions v ON v.id = r.version_id
+           WHERE v.content_id = $1 ORDER BY r.created_at DESC LIMIT 10`,
+          [contentId],
+        )
+      ).rows
+    : [];
+  return {
+    content: {
+      id: content.id,
+      channelId: content.channel_id,
+      title: content.title,
+      state: content.state,
+      createdAt: new Date(content.created_at).toISOString(),
+    },
+    latest: latest
+      ? {
+          id: latest.id,
+          version: latest.version,
+          script: script?.success ? script.data : null,
+          timeline: { images: timeline.images ?? {}, voice: timeline.voice },
+          models: latest.model_versions_json,
+          createdAt: new Date(latest.created_at).toISOString(),
+        }
+      : null,
+    versions: v.rows.map((row) => ({
+      id: row.id,
+      version: row.version,
+      models: row.model_versions_json,
+      createdAt: new Date(row.created_at).toISOString(),
+    })),
+    renders: renders.map((r) => ({
+      id: r.id,
+      versionId: r.version_id,
+      status: r.status,
+      durationMs: r.duration_ms ? Number(r.duration_ms) : null,
+      createdAt: new Date(r.created_at).toISOString(),
+      error: typeof r.qc_json?.error === "string" ? r.qc_json.error : null,
+    })),
+  };
+}
+export type ContentDetail = Awaited<ReturnType<typeof loadContent>>;
+
+/** Append a version; unchanged parts are carried forward from the latest one. */
+export async function appendVersion(
+  tx: SqlTransaction,
+  workspaceId: string,
+  contentId: string,
+  change: {
+    script?: Script;
+    timeline?: Timeline;
+    models?: Record<string, unknown>;
+    state?: string;
+  },
+) {
+  const prev = await tx.query<VersionRow>(
+    `SELECT id, version, script_json, timeline_json, model_versions_json, created_at
+     FROM studio.content_versions WHERE content_id = $1 ORDER BY version DESC LIMIT 1 FOR UPDATE`,
+    [contentId],
+  );
+  const last = prev.rows[0];
+  const script = change.script ?? last?.script_json;
+  if (!script) throw new StudioError("SCRIPT_REQUIRED");
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO studio.content_versions(workspace_id, content_id, version, script_json, timeline_json, template_version, model_versions_json)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+    [
+      workspaceId,
+      contentId,
+      (last?.version ?? 0) + 1,
+      JSON.stringify(script),
+      JSON.stringify(change.timeline ?? last?.timeline_json ?? { images: {} }),
+      TEMPLATE_VERSION,
+      JSON.stringify({
+        ...(last?.model_versions_json ?? {}),
+        ...change.models,
+      }),
+    ],
+  );
+  const title = change.script?.title;
+  await tx.query(
+    "UPDATE studio.contents SET state = COALESCE($2, state), title = COALESCE($3, title) WHERE id = $1",
+    [contentId, change.state ?? null, title ?? null],
+  );
+  return r.rows[0].id;
+}
+
+/* ----------------------------- Script step ----------------------------- */
+
+export function scriptPrompt(policy: Policy, topic: string) {
+  const p = production(policy);
+  const spec = (p.output_spec ?? {}) as { duration_sec?: number[] };
+  const [minS, maxS] = spec.duration_sec ?? [30, 60];
+  const structure = Array.isArray(p.structure) ? p.structure.join(" → ") : "";
+  const explainer = policy.brand.template === "explainer";
+  const system = [
+    `너는 SNS 브랜드 '${policy.name}'의 숏폼 작가다.`,
+    `콘셉트: ${policy.concept}`,
+    `타깃: ${policy.audience}`,
+    `톤: ${policy.tone}. 언어: ${policy.language || "ko"}.`,
+    structure && `장면 구성 순서: ${structure}.`,
+    typeof p.narration_style === "string" &&
+      `내레이션 스타일: ${p.narration_style}.`,
+    typeof p.negative_prompt === "string" && `금지: ${p.negative_prompt}.`,
+    "기술적·사실적으로 정확해야 한다. 과장, 허위, 확인되지 않은 수치 금지. 실제 사람 이름·회사·개인정보 금지.",
+    `세로 영상 ${minS}~${maxS}초 분량. 한국어 내레이션 전체 합계 ${Math.round(minS * 5.5)}~${Math.round(maxS * 5)}자.`,
+    "장면 5~7개. 각 장면 narration은 1~3문장, caption은 화면 상단 핵심 문구(20자 이내), visual은 영어 이미지 프롬프트(화면에 글자·숫자·로고 없음).",
+    "JSON 하나만 출력한다. 마크다운·설명 금지. 형식:",
+    `{"title":"...","hookKeyword":"첫 장면에서 노란색으로 강조할 핵심어","scenes":[{"narration":"...","caption":"...","visual":"..."}],"post":{"caption":"게시글 본문","hashtags":["#..."]}${explainer ? ',"quiz":[{"q":"...","choices":["...","...","...","..."],"answer":1,"explain":"..."}],"sources":["공식 문서 URL"]' : ""}}`,
+    explainer ? "quiz는 정확히 3문제, sources는 공식 문서 URL만." : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return {
+    system,
+    user: `주제: ${topic}`,
+  };
+}
+/** Extract the first JSON object from a model reply and validate it. */
+export function parseScript(raw: string, topic: string): Script {
+  const start = raw.indexOf("{");
+  const end = raw.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new StudioError("SCRIPT_INVALID", true);
+  let data: unknown;
+  try {
+    data = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    throw new StudioError("SCRIPT_INVALID", true);
+  }
+  const parsed = scriptSchema.safeParse({
+    ...(data as Record<string, unknown>),
+    topic,
+  });
+  if (!parsed.success) throw new StudioError("SCRIPT_INVALID", true);
+  return parsed.data;
+}
+
+/* ----------------------------- Media assets ---------------------------- */
+
+export async function registerAsset(
+  tx: SqlTransaction,
+  workspaceId: string,
+  asset: {
+    key: string;
+    sha256: string;
+    mime: string;
+    width?: number;
+    height?: number;
+    durationMs?: number;
+    provenance: Record<string, unknown>;
+  },
+) {
+  const r = await tx.query<{ id: string }>(
+    `INSERT INTO studio.media_assets(workspace_id, object_key, sha256, mime, width, height, duration_ms, provenance_json)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     ON CONFLICT (workspace_id, sha256) DO UPDATE SET sha256 = EXCLUDED.sha256
+     RETURNING id`,
+    [
+      workspaceId,
+      asset.key,
+      asset.sha256,
+      asset.mime,
+      asset.width ?? null,
+      asset.height ?? null,
+      asset.durationMs ?? null,
+      JSON.stringify(asset.provenance),
+    ],
+  );
+  return r.rows[0].id;
+}
+export async function getAsset(tx: SqlTransaction, id: string) {
+  const r = await tx.query<{ object_key: string; mime: string }>(
+    "SELECT object_key, mime FROM studio.media_assets WHERE id = $1",
+    [id],
+  );
+  if (!r.rows[0]) throw new StudioError("NOT_FOUND");
+  return { key: r.rows[0].object_key, mime: r.rows[0].mime };
+}
+/** Free-tier guard: generated assets per kind since UTC midnight. */
+export async function generatedToday(tx: SqlTransaction, kind: string) {
+  const r = await tx.query<{ n: string }>(
+    `SELECT count(*) AS n FROM studio.media_assets
+     WHERE provenance_json->>'kind' = $1 AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+    [kind],
+  );
+  return Number(r.rows[0]?.n ?? 0);
+}
+export const DAILY_LIMITS = { image: 60, voice: 12 } as const;
+
+export function imagePrompt(policy: Policy, visual: string) {
+  const p = production(policy);
+  const style =
+    typeof p.visual_style === "string" && /[a-z]/i.test(p.visual_style)
+      ? p.visual_style
+      : "cinematic photorealistic";
+  return `${style}, tilt-shift macro photography. ${visual}. Cinematic volumetric lighting, shallow depth of field, highly detailed, vertical composition, no text, no letters, no numbers, no logos`;
+}
+
+/* ------------------------------ Rendering ------------------------------ */
+
+export async function queueRender(
+  tx: SqlTransaction,
+  workspaceId: string,
+  contentId: string,
+) {
+  const detail = await loadContent(tx, contentId);
+  const latest = detail.latest;
+  if (!latest?.script) throw new StudioError("SCRIPT_REQUIRED");
+  const missing = latest.script.scenes.some(
+    (_, i) => !latest.timeline.images[String(i + 1)],
+  );
+  if (missing) throw new StudioError("SCENE_IMAGES_REQUIRED");
+  if (!latest.timeline.voice) throw new StudioError("VOICE_REQUIRED");
+  if (
+    detail.renders.some(
+      (r) =>
+        r.versionId === latest.id && ["queued", "running"].includes(r.status),
+    )
+  )
+    throw new StudioError("RENDER_EXISTS_OR_IN_PROGRESS");
+  const render = await tx.query<{ id: string }>(
+    `INSERT INTO studio.renders(workspace_id, version_id, status, codec_json)
+     VALUES ($1,$2,'queued',$3) RETURNING id`,
+    [
+      workspaceId,
+      latest.id,
+      JSON.stringify({ width: 1080, height: 1920, format: "mp4" }),
+    ],
+  );
+  const renderId = render.rows[0].id;
+  await tx.query(
+    `INSERT INTO studio.jobs(workspace_id, channel_id, type, payload_json, idempotency_key, status)
+     VALUES ($1,$2,'render',$3,$4,'queued')`,
+    [
+      workspaceId,
+      detail.content.channelId,
+      JSON.stringify({ renderId, versionId: latest.id, contentId }),
+      `render:${renderId}`,
+    ],
+  );
+  await tx.query(
+    "UPDATE studio.contents SET state = 'rendering' WHERE id = $1",
+    [contentId],
+  );
+  return renderId;
+}
+
+export function uuidParam(value: string) {
+  const parsed = z.uuid().safeParse(value);
+  if (!parsed.success) throw new StudioError("INVALID_REQUEST");
+  return parsed.data;
+}
