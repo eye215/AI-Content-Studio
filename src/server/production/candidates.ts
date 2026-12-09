@@ -45,6 +45,8 @@ export type CandidateView = {
 };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+/** Archive rows store a placeholder topic; the episode title lives in evidence. */
+const displayTopic = (topic: string, e: Evidence) => str(e.title) || topic;
 const categoryOf = (e: Evidence) =>
   str(e.category_name) || str(e.category) || "기타";
 
@@ -59,8 +61,12 @@ export function readiness(sourceType: string, e: Evidence): Readiness {
     if (str(e.stock_status) !== "verified") notes.push("재고·가격 확인 필요");
   }
   if (e.requires_privacy_review === true || e.private_archive === true) {
-    if (level === "ready") level = "review";
-    notes.push("개인정보 검토 후 게시");
+    if (e.owner_consented === true) {
+      notes.push("본인 경험담 · 타인·회사 실명 제외");
+    } else {
+      if (level === "ready") level = "review";
+      notes.push("개인정보 검토 후 게시");
+    }
   }
   if (str(e.fact_check_status) === "pending" || e.research_required === true)
     notes.push("대본 사실 확인 필요");
@@ -123,7 +129,7 @@ export async function listCandidates(tx: SqlTransaction, channelId: string) {
     const boost = boosts.get(category) ?? 0;
     return {
       id: row.id,
-      topic: row.topic,
+      topic: displayTopic(row.topic, e),
       category,
       level: str(e.level) || null,
       aiScore,
@@ -239,7 +245,8 @@ export async function nextUnscored(tx: SqlTransaction, channelId: string) {
   }>(
     `SELECT id, topic, evidence_json FROM studio.candidates
      WHERE channel_id = $1 AND source_type <> 'youtube' AND score IS NULL
-     ORDER BY (evidence_json->>'level') NULLS LAST, (evidence_json->>'index')::int NULLS LAST, topic
+     ORDER BY (evidence_json->>'level') NULLS LAST, (evidence_json->>'index')::int NULLS LAST,
+              (evidence_json->>'candidate_no')::int NULLS LAST, topic
      LIMIT ${BATCH}`,
     [channelId],
   );
@@ -252,7 +259,7 @@ export async function scoreBatch(
 ) {
   const batch = rows.map((row, i) => ({
     n: i + 1,
-    topic: row.topic,
+    topic: displayTopic(row.topic, row.evidence_json ?? {}),
     e: row.evidence_json ?? {},
   }));
   const prompt = analysisPrompt(policy, batch);
@@ -338,5 +345,28 @@ export async function candidateForContent(
   if (!row) throw new StudioError("NOT_FOUND");
   if (readiness(row.source_type, row.evidence_json ?? {}).level === "blocked")
     throw new StudioError("CANDIDATE_BLOCKED");
-  return row.topic;
+  return displayTopic(row.topic, row.evidence_json ?? {});
+}
+
+export type StoryContext = { concept: string; story: string; category: string };
+/** Source material the script must be based on (e.g. the owner's real experience). */
+export async function candidateContext(
+  tx: SqlTransaction,
+  contentId: string,
+): Promise<StoryContext | null> {
+  const r = await tx.query<{ evidence_json: Evidence }>(
+    `SELECT ca.evidence_json FROM studio.contents c
+     JOIN studio.candidates ca ON ca.id = c.candidate_id WHERE c.id = $1`,
+    [contentId],
+  );
+  const e = r.rows[0]?.evidence_json;
+  if (!e) return null;
+  const story = [str(e.story_title), str(e.story_details)]
+    .filter(Boolean)
+    .join(" — ");
+  const concept = [str(e.concept), str(e.learning_objective)]
+    .filter(Boolean)
+    .join(" / ");
+  if (!story && !concept) return null;
+  return { concept, story, category: categoryOf(e) };
 }

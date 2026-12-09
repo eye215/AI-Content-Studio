@@ -266,7 +266,11 @@ export async function appendVersion(
 
 /* ----------------------------- Script step ----------------------------- */
 
-export function scriptPrompt(policy: Policy, topic: string) {
+export function scriptPrompt(
+  policy: Policy,
+  topic: string,
+  context?: { concept: string; story: string; category: string } | null,
+) {
   const p = production(policy);
   const spec = (p.output_spec ?? {}) as { duration_sec?: number[] };
   const [minS, maxS] = spec.duration_sec ?? [30, 60];
@@ -282,6 +286,8 @@ export function scriptPrompt(policy: Policy, topic: string) {
       `내레이션 스타일: ${p.narration_style}.`,
     typeof p.negative_prompt === "string" && `금지: ${p.negative_prompt}.`,
     "기술적·사실적으로 정확해야 한다. 과장, 허위, 확인되지 않은 수치 금지. 실제 사람 이름·회사·개인정보 금지.",
+    context?.story &&
+      "아래 '실제 경험'은 화자 본인의 이야기이며 공개에 동의했다. 이 경험을 사실대로 바탕으로 쓰고, 없는 사건·대사·결과를 지어내지 않는다. 화자 외 다른 사람의 실명, 학교·회사·고객사 이름은 쓰지 않는다.",
     `세로 영상 ${minS}~${maxS}초 분량. 한국어 내레이션 전체 합계 ${Math.round(minS * 5.5)}~${Math.round(maxS * 5)}자.`,
     "장면 5~7개. 각 장면 narration은 1~3문장, caption은 화면 상단 핵심 문구(20자 이내), visual은 영어 이미지 프롬프트(화면에 글자·숫자·로고 없음).",
     "JSON 하나만 출력한다. 마크다운·설명 금지. 형식:",
@@ -292,7 +298,14 @@ export function scriptPrompt(policy: Policy, topic: string) {
     .join("\n");
   return {
     system,
-    user: `주제: ${topic}`,
+    user: [
+      `주제: ${topic}`,
+      context?.category && `분류: ${context.category}`,
+      context?.concept && `핵심: ${context.concept}`,
+      context?.story && `실제 경험: ${context.story}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
   };
 }
 /** Extract the first JSON object from a model reply and validate it. */

@@ -6,6 +6,7 @@ import {
 } from "../../../../../server/auth/session";
 import { StudioError } from "../../../../../server/errors";
 import { apiError, json, requestJson } from "../../../../../server/http";
+import { candidateContext } from "../../../../../server/production/candidates";
 import {
   gatewayChat,
   gatewaySpeech,
@@ -79,7 +80,11 @@ export async function POST(request: Request, { params }: Context) {
         image: await generatedToday(tx, "image"),
         voice: await generatedToday(tx, "voice"),
       };
-      return { identity, detail, policy, limits };
+      const context =
+        input.action === "script"
+          ? await candidateContext(tx, contentId)
+          : null;
+      return { identity, detail, policy, limits, context };
     });
     const { identity, detail, policy } = prepared;
     const ws = identity.workspaceId;
@@ -87,7 +92,7 @@ export async function POST(request: Request, { params }: Context) {
 
     if (input.action === "script") {
       const topic = latest?.script?.topic ?? detail.content.title;
-      const prompt = scriptPrompt(policy, topic);
+      const prompt = scriptPrompt(policy, topic, prepared.context);
       let script: Script | undefined;
       let meta: Awaited<ReturnType<typeof gatewayChat>> | undefined;
       for (const model of [
