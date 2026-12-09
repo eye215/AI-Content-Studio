@@ -37,6 +37,7 @@ export default function Recommendations({ brandId }: { brandId: string }) {
   const [starting, setStarting] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [readyOnly, setReadyOnly] = useState(true);
+  const [byScore, setByScore] = useState(false);
   const stop = useRef(false);
 
   const load = useCallback(async () => {
@@ -104,9 +105,21 @@ export default function Recommendations({ brandId }: { brandId: string }) {
     );
   if (!data.total) return null;
 
-  const list = data.items.filter(
+  // Serial brands (다해 episodes, Dogfoot curriculum) go in serial order by
+  // default; the AI score order is one tap away.
+  const serial = data.items.some((c) => c.seq !== null);
+  const bySeries = serial && !byScore;
+  const filtered = data.items.filter(
     (c) => !readyOnly || (c.readiness.level !== "blocked" && !c.contentId),
   );
+  const list = bySeries
+    ? [...filtered].sort((a, b) => (a.seq ?? Infinity) - (b.seq ?? Infinity))
+    : filtered;
+  const nextId = serial
+    ? [...data.items]
+        .filter((c) => !c.contentId && c.seq !== null)
+        .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))[0]?.id
+    : undefined;
   const pct = Math.round((data.analyzed / data.total) * 100);
   return (
     <section className="panel recs">
@@ -117,6 +130,9 @@ export default function Recommendations({ brandId }: { brandId: string }) {
         </span>
       </div>
       <p className="muted">
+        {bySeries
+          ? "연재 순서대로 보여줍니다. 아직 안 만든 가장 앞 편이 ‘다음 편’입니다. "
+          : ""}
         {data.published > 0
           ? `AI 예측 점수에 실제 게시 영상 ${data.published}개의 조회수(카테고리별)를 반영해 순위를 매깁니다.`
           : "아직 게시 실적이 없어 AI 예측 점수로만 순위를 매깁니다. 영상을 게시하면 실제 조회수가 자동으로 반영됩니다."}
@@ -149,6 +165,16 @@ export default function Recommendations({ brandId }: { brandId: string }) {
           />
           만들 수 있는 것만
         </label>
+        {serial && (
+          <label className="recs-filter">
+            <input
+              type="checkbox"
+              checked={byScore}
+              onChange={(e) => setByScore(e.target.checked)}
+            />
+            점수순으로 보기
+          </label>
+        )}
       </div>
       {running && (
         <div className="recs-progress" aria-hidden>
@@ -161,8 +187,15 @@ export default function Recommendations({ brandId }: { brandId: string }) {
         {list.slice(0, shown).map((c) => (
           <li key={c.id} className={`rec rec-${c.readiness.level}`}>
             <div className="rec-score">
-              {c.rank ?? "–"}
-              {c.boost !== 0 && (
+              {bySeries ? (
+                <>
+                  {c.seq ?? "–"}
+                  <small>{c.rank === null ? "편" : `${c.rank}점`}</small>
+                </>
+              ) : (
+                (c.rank ?? "–")
+              )}
+              {!bySeries && c.boost !== 0 && (
                 <small>
                   {c.boost > 0 ? "+" : ""}
                   {c.boost}
@@ -170,7 +203,11 @@ export default function Recommendations({ brandId }: { brandId: string }) {
               )}
             </div>
             <div className="rec-body">
-              <strong>{c.topic}</strong>
+              <strong>
+                {c.id === nextId && <span className="rec-next">다음 편</span>}
+                {c.topic}
+              </strong>
+              {c.arc && <span className="muted">{c.arc}</span>}
               {c.hook && c.hook !== c.topic && (
                 <span className="rec-hook">제목 제안: {c.hook}</span>
               )}

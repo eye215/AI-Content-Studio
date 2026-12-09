@@ -42,7 +42,29 @@ export type CandidateView = {
   hook: string | null;
   readiness: Readiness;
   contentId: string | null;
+  /** Position in a serial (다해 episode order, Dogfoot curriculum order). */
+  seq: number | null;
+  /** Story arc the episode belongs to, e.g. "3화 · 동아리를 보고 대학을 골랐는데요". */
+  arc: string | null;
 };
+
+const num = (v: unknown) => {
+  const n = typeof v === "number" ? v : Number.parseInt(String(v ?? ""), 10);
+  return Number.isFinite(n) ? n : null;
+};
+/** Serial position: archive candidate_no, or curriculum index (0-based → 1-based). */
+export function seqOf(e: Evidence): number | null {
+  const no = num(e.candidate_no);
+  if (no !== null) return no;
+  const idx = num(e.index);
+  return idx === null ? null : idx + 1;
+}
+function arcOf(e: Evidence): string | null {
+  const t = str(e.story_title);
+  if (!t) return null;
+  const no = num(e.story_no);
+  return no === null ? t : `${no}화 · ${t}`;
+}
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 /** Archive rows store a placeholder topic; the episode title lives in evidence. */
@@ -139,6 +161,8 @@ export async function listCandidates(tx: SqlTransaction, channelId: string) {
       hook: str(analysis.hook) || null,
       readiness: readiness(row.source_type, e),
       contentId: row.content_id,
+      seq: seqOf(e),
+      arc: arcOf(e),
     };
   });
   const order = { ready: 0, review: 1, blocked: 2 } as const;
