@@ -47,8 +47,8 @@ export default function References({ brandId }: { brandId: string }) {
       </div>
       <p className="muted">
         캐릭터 기준 이미지(보드·정면·전신 등)를 올려 두세요. 비공개
-        저장소(R2)에만 보관됩니다. 지금은 장면마다 고정 캐릭터 설정으로 그리며,
-        보드를 직접 참고해 그리는 기능은 무료 모델 확인 후 연결됩니다.
+        저장소(R2)에만 보관되며, 장면 이미지는 가장 최근에 올린 보드를 보고 같은
+        캐릭터로 그립니다(FLUX.2 klein, Cloudflare 무료 한도 내).
       </p>
       {refs && refs.length > 0 && (
         <div className="refs-grid">

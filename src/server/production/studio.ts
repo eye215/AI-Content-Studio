@@ -372,6 +372,20 @@ export async function getAsset(tx: SqlTransaction, id: string) {
   if (!r.rows[0]) throw new StudioError("NOT_FOUND");
   return { key: r.rows[0].object_key, mime: r.rows[0].mime };
 }
+/** The brand's newest character board, used as the drawing reference. */
+export async function characterReference(
+  tx: SqlTransaction,
+  channelId: string,
+) {
+  const r = await tx.query<{ object_key: string; mime: string }>(
+    `SELECT object_key, mime FROM studio.media_assets
+     WHERE provenance_json->>'kind' = 'character_reference' AND provenance_json->>'channelId' = $1
+     ORDER BY created_at DESC LIMIT 1`,
+    [channelId],
+  );
+  const row = r.rows[0];
+  return row ? { key: row.object_key, mime: row.mime } : null;
+}
 /** Free-tier guard: generated assets per kind since UTC midnight. */
 export async function generatedToday(tx: SqlTransaction, kind: string) {
   const r = await tx.query<{ n: string }>(
@@ -403,6 +417,13 @@ const TOON_HAIR_DOWN =
 const TOON_HAIR_TIED =
   "Hair: dark chocolate brown hair (#6B4A3B) all gathered into one high ponytail tied with a hair tie, no loose hair falling on the shoulders or back, soft side-swept bangs.";
 const TOON_CHARACTER = `Main character: cute plump chibi young Korean woman, 2.5 heads tall, big round face, short stubby limbs, rounded chubby body. ${TOON_HAIR_DOWN} Face: two plain solid black vertical oval eyes, no eyelashes, round peach blush circles, tiny smiling mouth. Default outfit unless the scene says otherwise: loose pale cream beige hoodie (#FFE8C8) with the hood down and two drawstrings, dark charcoal gray pants, white sneakers`;
+/** Prompt for the reference-image model: the board supplies the look, text only the scene. */
+export function referencePrompt(visual: string) {
+  const hair = /ponytail|tied up|hair tied|\bbun\b/i.test(visual)
+    ? "Her hair is all gathered into one high ponytail like the ponytail view in the reference, no loose hair on the back."
+    : "Her hair is worn down, long and wavy exactly like the reference.";
+  return `Draw the same character as in the reference sheet: identical face (simple black oval dot eyes, peach blush, small mouth), identical long brown wavy hair, identical chubby 2.5-head chibi proportions, identical hand-drawn instatoon line art, coloring and palette. ${hair} New single illustration, one character only. Scene: ${visual}. Simple warm background matching the scene. No text, no letters, no speech bubbles, no brand logos, do not copy the reference layout.`;
+}
 export function imagePrompt(policy: Policy, visual: string) {
   const p = production(policy);
   if (isToon(policy)) {

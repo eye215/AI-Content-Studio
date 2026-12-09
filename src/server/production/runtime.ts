@@ -163,3 +163,49 @@ export async function streamObject(
   headers.set("Content-Length", String(total));
   return new Response(object.body, { status: 200, headers });
 }
+
+/**
+ * FLUX.2 klein takes reference images through a multipart body. On the
+ * Workers Free plan usage beyond the daily neuron allocation is refused
+ * (error 4006), never billed.
+ */
+export async function generateWithReference(
+  prompt: string,
+  reference: { bytes: Uint8Array; mime: string },
+  model = "@cf/black-forest-labs/flux-2-klein-4b",
+) {
+  const form = new FormData();
+  form.append("prompt", prompt);
+  form.append(
+    "input_image_0",
+    new Blob([new Uint8Array(reference.bytes)], { type: reference.mime }),
+    "reference.jpg",
+  );
+  form.append("width", "1024");
+  form.append("height", "1024");
+  const encoded = new Response(form);
+  try {
+    const out = (await workersAI().run(model, {
+      multipart: {
+        body: encoded.body,
+        contentType: encoded.headers.get("content-type") ?? "",
+      },
+    })) as { image?: string };
+    if (!out?.image) throw new StudioError("IMAGE_MODEL_FAILED", true);
+    return out.image;
+  } catch (error) {
+    if (error instanceof StudioError) throw error;
+    if (/4006|daily free allocation/i.test(String(error)))
+      throw new StudioError("IMAGE_DAILY_LIMIT");
+    throw new StudioError("IMAGE_MODEL_FAILED", true);
+  }
+}
+
+export async function readObject(key: string) {
+  const object = await mediaBucket().get(key);
+  if (!object) throw new StudioError("NOT_FOUND");
+  return {
+    bytes: new Uint8Array(await new Response(object.body).arrayBuffer()),
+    mime: object.httpMetadata?.contentType ?? "image/jpeg",
+  };
+}
