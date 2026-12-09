@@ -41,3 +41,12 @@ describe("topic recommendation", () => {
     expect(lesson.notes).toContain("대본 사실 확인 필요");
   });
 });
+
+describe("seqOf", () => {
+  it("uses the archive episode number, else the 1-based curriculum index", async () => {
+    const { seqOf } = await import("../src/server/production/candidates");
+    expect(seqOf({ candidate_no: 6, story_no: 3 })).toBe(6);
+    expect(seqOf({ index: "0", sequence: "1" })).toBe(1);
+    expect(seqOf({ sku: "1" })).toBeNull();
+  });
+});

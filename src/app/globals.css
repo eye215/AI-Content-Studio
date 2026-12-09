@@ -1978,6 +1978,16 @@ input[type="radio"] {
   font-size: 0.7rem;
   font-weight: 600;
 }
+.rec-next {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand, var(--teal));
+  color: #fff;
+  font-size: 0.75rem;
+  vertical-align: 2px;
+}
 .rec-body {
   display: flex;
   flex-direction: column;
