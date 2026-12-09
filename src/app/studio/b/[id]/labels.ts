@@ -30,6 +30,8 @@ const errors: Record<string, string> = {
   ANALYSIS_FAILED:
     "소재 분석 모델(NVIDIA) 응답이 올바르지 않았습니다. 다시 눌러 주세요.",
   CANDIDATE_BLOCKED: "권리 확인 전이라 아직 만들 수 없는 소재입니다.",
+  REFERENCE_TYPE_INVALID: "JPG, PNG, WEBP 이미지만 올릴 수 있습니다.",
+  REFERENCE_TOO_LARGE: "10MB 이하 이미지만 올릴 수 있습니다.",
   UNAUTHENTICATED: "로그인이 만료되었습니다. 다시 로그인해 주세요.",
 };
 export const errorLabel = (code: string) =>

@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { ContentSummary } from "../../../../server/production/studio";
 import { stateLabel } from "./labels";
 import Recommendations from "./recommendations";
+import References from "./references";
 
 type Brand = {
   id: string;
@@ -13,6 +14,7 @@ type Brand = {
   audience: string;
   template: string;
   color: string;
+  toon: boolean;
 };
 const placeholders: Record<string, string> = {
   explainer: "예: 도메인을 샀는데 왜 서버도 필요할까?",
@@ -64,6 +66,7 @@ export default function BrandWorkspace({
         </Link>
       </header>
 
+      {brand.toon && <References brandId={brand.id} />}
       <Recommendations brandId={brand.id} />
 
       <section className="panel new-content">

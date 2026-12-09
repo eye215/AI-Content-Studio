@@ -4,6 +4,7 @@ import { StudioError } from "../../../../server/errors";
 import { isUuid } from "../../../../server/production/ids";
 import {
   brandPolicy,
+  isToon,
   listContents,
 } from "../../../../server/production/studio";
 import BrandWorkspace from "./workspace";
@@ -27,6 +28,7 @@ export default async function Page({ params }: Props) {
           audience: data.brand.audience,
           template: String(data.brand.brand.template ?? ""),
           color: String(data.brand.brand.color ?? "#14766c"),
+          toon: isToon(data.brand),
         }}
         contents={data.contents}
       />

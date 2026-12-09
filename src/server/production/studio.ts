@@ -275,7 +275,7 @@ export function scriptPrompt(
   const spec = (p.output_spec ?? {}) as { duration_sec?: number[] };
   const [minS, maxS] = spec.duration_sec ?? [30, 60];
   const structure = Array.isArray(p.structure) ? p.structure.join(" → ") : "";
-  const explainer = policy.brand.template === "explainer";
+  const explainer = policy.brand.template === "explainer" && !isToon(policy);
   const system = [
     `너는 SNS 브랜드 '${policy.name}'의 숏폼 작가다.`,
     `콘셉트: ${policy.concept}`,
@@ -292,7 +292,11 @@ export function scriptPrompt(
     "장면 5~7개. 각 장면 narration은 1~3문장, caption은 화면 상단 핵심 문구(20자 이내), visual은 영어 이미지 프롬프트(화면에 글자·숫자·로고 없음).",
     "JSON 하나만 출력한다. 마크다운·설명 금지. 형식:",
     `{"title":"...","hookKeyword":"첫 장면에서 노란색으로 강조할 핵심어","scenes":[{"narration":"...","caption":"...","visual":"..."}],"post":{"caption":"게시글 본문","hashtags":["#..."]}${explainer ? ',"quiz":[{"q":"...","choices":["...","...","...","..."],"answer":1,"explain":"..."}],"sources":["공식 문서 URL"]' : ""}}`,
-    explainer ? "quiz는 정확히 3문제, sources는 공식 문서 URL만." : "",
+    explainer && !isToon(policy)
+      ? "quiz는 정확히 3문제, sources는 공식 문서 URL만."
+      : "",
+    isToon(policy) &&
+      "이 브랜드는 손그림 인스타툰이다. visual은 영어로, 주인공(the main character) 한 명의 행동·장소·표정·소품만 묘사한다. 머리색·눈·옷 같은 외형은 쓰지 않는다(고정 설정이 자동으로 붙는다). 노래·연기 연습 장면이면 'all hair tied up in one bun, no loose hair'를 넣는다. 포스터·간판·문서·화면처럼 글자가 생기는 소품은 피하고, 꼭 필요하면 'blank'로 쓴다. 실존 인물·다른 사람 얼굴은 그리지 않는다.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -379,8 +383,26 @@ export async function generatedToday(tx: SqlTransaction, kind: string) {
 }
 export const DAILY_LIMITS = { image: 60, voice: 12 } as const;
 
+/** Hand-drawn toon brands (e.g. 다해) must not get the photoreal diorama look. */
+export function isToon(policy: Policy) {
+  const style = production(policy).visual_style;
+  return (
+    typeof style === "string" && /인스타툰|웹툰|손그림|toon|comic/i.test(style)
+  );
+}
+// Fixed look of the series character, repeated in every scene prompt so a
+// text-only model stays as close as possible to the character board.
+const TOON_CHARACTER =
+  "Main character: one cute chibi young Korean woman, 2 to 2.5 heads tall, rounded soft body, long dark brown wavy hair, tiny black oval dot eyes, apricot blush cheeks, ivory knit sweater, dark brown pants";
 export function imagePrompt(policy: Policy, visual: string) {
   const p = production(policy);
+  if (isToon(policy)) {
+    const character =
+      typeof p.character_prompt_en === "string"
+        ? p.character_prompt_en
+        : TOON_CHARACTER;
+    return `Warm hand-drawn Korean instatoon webtoon illustration, cream and beige palette, soft brown outlines, subtle paper texture, flat pastel colors, simple clean background, consistent character design. ${character}. Scene: ${visual}. Vertical composition, single panel, blank posters and signs, no text, no writing, no speech bubbles, no letters, no numbers, no logos, not photorealistic, not 3D`;
+  }
   const style =
     typeof p.visual_style === "string" && /[a-z]/i.test(p.visual_style)
       ? p.visual_style

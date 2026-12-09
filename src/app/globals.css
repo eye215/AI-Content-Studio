@@ -2021,3 +2021,40 @@ input[type="radio"] {
   margin-top: 12px;
   width: 100%;
 }
+
+/* Character board (toon brands) */
+.refs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.refs-grid img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.refs-upload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--brand, var(--teal));
+  color: var(--brand, var(--teal));
+  font-weight: 700;
+  cursor: pointer;
+}
+.refs-upload input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.refs-upload.is-busy {
+  opacity: 0.6;
+}
