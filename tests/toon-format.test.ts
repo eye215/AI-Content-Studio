@@ -32,3 +32,14 @@ describe("instatoon (speech bubble) scripts", () => {
     expect(isBubbleScript(s)).toBe(false);
   });
 });
+
+describe("image neuron budget", () => {
+  it("prices klein 4B below schnell, as measured", async () => {
+    const { imageNeurons, NEURON_BUDGET } = await import(
+      "../src/server/production/studio"
+    );
+    expect(imageNeurons("@cf/black-forest-labs/flux-2-klein-4b")).toBe(110);
+    expect(imageNeurons("@cf/black-forest-labs/flux-1-schnell")).toBe(326);
+    expect(Math.floor(NEURON_BUDGET / 110)).toBeGreaterThanOrEqual(80);
+  });
+});

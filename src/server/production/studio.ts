@@ -463,9 +463,27 @@ export async function generatedToday(tx: SqlTransaction, kind: string) {
   );
   return Number(r.rows[0]?.n ?? 0);
 }
-// Workers AI free allocation is 10,000 neurons/day; one FLUX.1 schnell
-// 1024x1024 image at 8 steps measured ~326 neurons, so 28 images stay free.
+// Workers AI free allocation: 10,000 neurons over a rolling 24 hours (measured:
+// usage from the previous afternoon still blocked calls after UTC midnight).
+// Measured cost per 1024x1024 image: FLUX.1 schnell (8 steps) ~326 neurons,
+// FLUX.2 klein 4B with a reference image ~110 neurons.
 export const DAILY_LIMITS = { image: 28, voice: 12 } as const;
+export const NEURON_BUDGET = 9_500; // keep headroom under the 10,000 cap
+export const imageNeurons = (model: string) =>
+  /klein-4b/.test(model) ? 110 : 326;
+
+/** Neurons spent on images in the last 24 hours (rolling, like the free cap). */
+export async function imageNeuronsUsed(tx: SqlTransaction) {
+  const r = await tx.query<{ model: string | null; n: string }>(
+    `SELECT provenance_json->>'model' AS model, count(*) AS n FROM studio.media_assets
+     WHERE provenance_json->>'kind' = 'image' AND created_at >= now() - interval '24 hours'
+     GROUP BY 1`,
+  );
+  return r.rows.reduce(
+    (a, x) => a + imageNeurons(x.model ?? "") * Number(x.n),
+    0,
+  );
+}
 
 /** Hand-drawn toon brands (e.g. 다해) must not get the photoreal diorama look. */
 export function isToon(policy: Policy) {

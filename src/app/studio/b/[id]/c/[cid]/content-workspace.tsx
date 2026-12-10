@@ -546,8 +546,9 @@ export default function ContentWorkspace({
           </ul>
         )}
         <p className="muted small">
-          장면마다 고르세요: <strong>생성</strong>(AI가 그림, 하루 28장 무료)
-          또는 <strong>내 이미지 올리기</strong>(한도 없음). ChatGPT로 그릴 땐
+          장면마다 고르세요: <strong>생성</strong>(AI가 그림, 무료 · 24시간에
+          다해 약 85장 / 다른 브랜드 약 29장) 또는{" "}
+          <strong>내 이미지 올리기</strong>(한도 없음). ChatGPT로 그릴 땐
           &ldquo;그림 요청문 복사&rdquo; → ChatGPT에 캐릭터 보드와 함께 붙여넣기
           → 사진 저장 → 올리기.
         </p>
