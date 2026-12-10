@@ -8,8 +8,12 @@ import { StudioError } from "../errors";
 const ISSUER = "https://token.actions.githubusercontent.com";
 export const RENDER_AUDIENCE = "ai-content-studio-render";
 const REPOSITORY = "eye215/ai-content-studio";
-const WORKFLOW_REF =
-  /^eye215\/ai-content-studio\/\.github\/workflows\/render\.yml@refs\/heads\/main$/i;
+const workflowRef = (file: string) =>
+  new RegExp(
+    `^eye215/ai-content-studio/\\.github/workflows/${file.replace(".", "\\.")}@refs/heads/main$`,
+    "i",
+  );
+const WORKFLOW_REF = workflowRef("render.yml");
 
 type Jwk = JsonWebKey & { kid?: string };
 let jwksCache: { at: number; keys: Jwk[] } | undefined;
@@ -28,6 +32,7 @@ export type RenderClaims = { runId: string; sha: string };
 export async function verifyRenderToken(
   request: Request,
   now = Date.now(),
+  workflow: RegExp = WORKFLOW_REF,
 ): Promise<RenderClaims> {
   const header = request.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
@@ -70,7 +75,10 @@ export async function verifyRenderToken(
     claims.nbf <= seconds + 60 &&
     String(claims.repository).toLowerCase() === REPOSITORY &&
     claims.ref === "refs/heads/main" &&
-    WORKFLOW_REF.test(String(claims.job_workflow_ref ?? claims.workflow_ref));
+    workflow.test(String(claims.job_workflow_ref ?? claims.workflow_ref));
   if (!ok) throw new StudioError("UNAUTHENTICATED");
   return { runId: String(claims.run_id ?? ""), sha: String(claims.sha ?? "") };
 }
+
+/** The daily metrics workflow (metrics.yml) may only call the metrics sync. */
+export const METRICS_WORKFLOW = workflowRef("metrics.yml");

@@ -27,6 +27,12 @@ const errors: Record<string, string> = {
   RENDER_REQUIRED: "완성된 영상이 있어야 승인할 수 있습니다.",
   MEDIA_STORAGE_UNAVAILABLE: "저장소(R2)가 서버에 연결되지 않았습니다.",
   AI_GATEWAY_NOT_CONFIGURED: "AI 연결 설정이 서버에 없습니다.",
+  INSTAGRAM_NOT_CONFIGURED:
+    "인스타그램 토큰이 아직 등록되지 않았습니다. 안내대로 Cloudflare에 IG_ACCESS_TOKEN을 추가해 주세요.",
+  INSTAGRAM_TOKEN_INVALID:
+    "인스타그램 토큰이 만료되었거나 잘못되었습니다. Meta 개발자 페이지에서 새 토큰을 만들어 다시 등록해 주세요.",
+  INSTAGRAM_API_FAILED:
+    "인스타그램에서 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.",
   MUSIC_REQUIRED:
     "이 브랜드에 배경음악이 없습니다. 배경음악을 먼저 등록해 주세요.",
   REVISE_NOT_APPLIED:

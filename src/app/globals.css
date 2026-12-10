@@ -2136,3 +2136,27 @@ input[type="radio"] {
 .bulk-actions {
   margin: 4px 0 6px;
 }
+
+.ig-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.ig-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #e3e6e8;
+  border-radius: 10px;
+}
+.ig-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ig-metrics {
+  font-weight: 600;
+}

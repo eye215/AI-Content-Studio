@@ -1,0 +1,20 @@
+name: metrics
+# Daily Instagram insights sync for owner-posted episodes (free API).
+on:
+  schedule:
+    - cron: "17 21 * * *" # 06:17 KST
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sync Instagram insights
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=ai-content-studio-render" | jq -r .value)
+          curl -sS --fail-with-body -X POST -H "Authorization: Bearer $TOKEN" \
+            https://ai-content-studio.eye215.workers.dev/api/metrics/instagram
