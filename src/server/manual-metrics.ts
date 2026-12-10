@@ -38,8 +38,8 @@ async function manualAccount(
   channelId: string,
 ) {
   const s = await tx.query<{ id: string }>(
-    `INSERT INTO studio.social_accounts(workspace_id,provider,external_account_id,status,credential_ref)
-     VALUES($1,'instagram',$2,'unverified','manual')
+    `INSERT INTO studio.social_accounts(workspace_id,provider,external_account_id,handle,status,credential_ref)
+     VALUES($1,'instagram',$2,'직접 입력','unverified','manual')
      ON CONFLICT(workspace_id,provider,external_account_id) DO UPDATE SET credential_ref='manual'
      RETURNING id`,
     [workspaceId, `manual:${channelId}`],
@@ -91,12 +91,11 @@ export async function recordManual(
     [accountId, code],
   );
   const p = pub.rows[0];
-  const now = new Date();
   for (const name of ["views", "likes", "comments", "saved", "shares"] as const)
     await tx.query(
       `INSERT INTO studio.metric_snapshots(workspace_id,publication_id,provider,metric_name,metric_value,period_start,period_end,observed_at,definition_version)
-       VALUES($1,$2,'instagram',$3,$4,$5,$6,$6,'manual-v1')`,
-      [workspaceId, p.id, name, input[name], p.published_at, now],
+       VALUES($1,$2,'instagram',$3,$4,$5,now(),now(),'manual-v1')`,
+      [workspaceId, p.id, name, input[name], p.published_at],
     );
   await tx.query("UPDATE studio.contents SET state='published' WHERE id=$1", [
     input.contentId,
