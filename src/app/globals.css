@@ -2160,3 +2160,22 @@ input[type="radio"] {
 .ig-metrics {
   font-weight: 600;
 }
+.ig-form {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ig-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
+  gap: 6px;
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

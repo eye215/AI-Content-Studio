@@ -157,7 +157,7 @@ async function ensureAccount(
 }
 
 /** Latest finished video of a content (a publication must point at a render). */
-async function renderOf(tx: SqlTransaction, contentId: string) {
+export async function renderOf(tx: SqlTransaction, contentId: string) {
   const r = await tx.query<{ id: string }>(
     `SELECT r.id FROM studio.renders r JOIN studio.content_versions v ON v.id=r.version_id
      WHERE v.content_id=$1 AND r.status='succeeded' ORDER BY r.created_at DESC LIMIT 1`,
