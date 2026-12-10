@@ -11,3 +11,17 @@ describe("episodeFromCaption", () => {
     expect(episodeFromCaption(undefined)).toBeNull();
   });
 });
+
+describe("shortcode", () => {
+  it("extracts the post code from shared links", async () => {
+    const { shortcode } = await import("../src/server/manual-metrics");
+    expect(
+      shortcode("https://www.instagram.com/reel/DAbc123_x/?igsh=xyz"),
+    ).toBe("DAbc123_x");
+    expect(shortcode("https://instagram.com/p/Cq9Zz-1a/")).toBe("Cq9Zz-1a");
+    expect(
+      shortcode("https://www.instagram.com/dahae.toon/reel/DAbc123/"),
+    ).toBe("DAbc123");
+    expect(() => shortcode("https://www.instagram.com/dahae.toon/")).toThrow();
+  });
+});
