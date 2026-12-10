@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ContentSummary } from "../../../../server/production/studio";
+import InstagramStats from "./instagram";
 import { stateLabel } from "./labels";
 import Recommendations from "./recommendations";
 import References from "./references";
@@ -68,6 +69,7 @@ export default function BrandWorkspace({
 
       {brand.toon && <References brandId={brand.id} />}
       <Recommendations brandId={brand.id} />
+      <InstagramStats brandId={brand.id} />
 
       <section className="panel new-content">
         <h2>직접 주제 입력</h2>
