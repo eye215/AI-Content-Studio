@@ -87,8 +87,39 @@ export default function ContentWorkspace({
     }
   }
 
+  /** One message for ChatGPT: every panel, drawn one image at a time. */
+  async function copyAllPrompts() {
+    if (!script) return;
+    const text = [
+      `첨부한 캐릭터 보드의 캐릭터(얼굴·머리·체형·그림체)를 그대로 유지해서, 아래 ${script.scenes.length}컷을 세로 9:16 이미지로 한 장씩 차례대로 그려줘.`,
+      "모든 컷에 같은 캐릭터 한 명만 나오고, 이미지 안에 글자·말풍선·로고는 넣지 마(대사는 영상에서 따로 넣어).",
+      "한 번에 한 장씩 그려 주고, 내가 '다음'이라고 하면 다음 컷을 그려줘.",
+      "",
+      ...script.scenes.map(
+        (s, i) =>
+          `${i + 1}컷${s.badge ? ` [${s.badge}]` : ""}: ${s.visual}\n   (대사: ${s.caption})`,
+      ),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(0);
+      setTimeout(() => setCopied((c) => (c === 0 ? null : c)), 2000);
+    } catch {
+      window.prompt("아래 내용을 길게 눌러 복사하세요", text);
+    }
+  }
+  /** Several photos at once → scenes 1, 2, 3… in the order they were picked. */
+  async function uploadAll(files: FileList | null) {
+    if (!files?.length || !script) return;
+    const list = Array.from(files).slice(0, script.scenes.length);
+    for (let i = 0; i < list.length; i++) {
+      const ok = await uploadScene(i + 1, list[i]);
+      if (!ok) break;
+    }
+  }
+
   async function uploadScene(n: number, file: File | undefined) {
-    if (!file) return;
+    if (!file) return false;
     setBusy(`image-${n}`);
     setError("");
     try {
@@ -101,8 +132,10 @@ export default function ContentWorkspace({
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error?.code ?? "FAILED");
       setDetail(data as ContentDetail);
+      return true;
     } catch (e) {
       setError(errorLabel((e as Error).message));
+      return false;
     } finally {
       setBusy("");
     }
@@ -427,6 +460,42 @@ export default function ContentWorkspace({
             </button>
           )}
         </div>
+        {script && (
+          <div className="scene-actions bulk-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={copyAllPrompts}
+            >
+              {copied === 0
+                ? "복사됨 ✓"
+                : `${script.scenes.length}컷 요청문 한 번에 복사`}
+            </button>
+            <label
+              className={`secondary-button upload-button${busy ? " is-busy" : ""}`}
+            >
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                multiple
+                disabled={!!busy}
+                onChange={(e) => {
+                  uploadAll(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              {busy.startsWith("image")
+                ? `올리는 중… (장면 ${busy.slice(6)})`
+                : "사진 여러 장 한 번에 올리기"}
+            </label>
+          </div>
+        )}
+        {script && (
+          <p className="muted small">
+            한 번에 올리기: 사진 앱에서 1컷부터 순서대로 골라 주세요. 고른
+            순서대로 1번, 2번… 장면에 들어갑니다.
+          </p>
+        )}
         {!script ? (
           <p className="muted">대본을 먼저 만들어 주세요.</p>
         ) : (
