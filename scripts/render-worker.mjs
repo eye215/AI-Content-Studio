@@ -7,7 +7,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const BASE =
   process.env.STUDIO_URL ?? "https://ai-content-studio.eye215.workers.dev";
@@ -15,6 +16,7 @@ const AUDIENCE = "ai-content-studio-render";
 const FPS = 30;
 const W = 1080;
 const H = 1920;
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 async function oidc() {
   const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
@@ -237,7 +239,136 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   return head + events.join("\n") + "\n";
 }
 
+/** Panel length for speech-bubble episodes: enough time to read the line. */
+const panelSeconds = (text) =>
+  Math.min(6, Math.max(3.6, 2.6 + [...text].length * 0.075));
+
+/**
+ * Instatoon episode: each panel image with its overlay (series/EP/time pills +
+ * speech bubble, drawn by toon-overlay.py), gentle zoom, music bed.
+ */
+async function renderToon(job, dir) {
+  if (!process.env.RENDER_LOCAL) {
+    for (const s of job.scenes) {
+      const res = await api(`/api/render-worker/asset/${s.imageAssetId}`);
+      writeFileSync(
+        join(dir, `scene-${s.no}.jpg`),
+        Buffer.from(await res.arrayBuffer()),
+      );
+    }
+    const m = await api(`/api/render-worker/asset/${job.music.assetId}`);
+    writeFileSync(join(dir, "music.m4a"), Buffer.from(await m.arrayBuffer()));
+  }
+  writeFileSync(
+    join(dir, "overlay.json"),
+    JSON.stringify({
+      brand: job.brand.name,
+      episode: job.episode,
+      hook: job.hookKeyword,
+      scenes: job.scenes.map((s) => ({
+        no: s.no,
+        badge: s.badge ?? "",
+        caption: s.caption,
+      })),
+    }),
+  );
+  execFileSync("python3", [
+    join(HERE, "toon-overlay.py"),
+    join(dir, "overlay.json"),
+    dir,
+  ]);
+  const list = [];
+  let total = 0;
+  job.scenes.forEach((s, i) => {
+    const sec = panelSeconds(s.caption);
+    total += sec;
+    const frames = Math.round(sec * FPS);
+    const [iw, ih] = imageSize(join(dir, `scene-${s.no}.jpg`));
+    const portrait = iw / ih < 0.75;
+    const clip = join(dir, `clip-${s.no}.mp4`);
+    const base = [
+      ...(portrait
+        ? [
+            "scale=2160:3840:force_original_aspect_ratio=increase:flags=lanczos",
+            "crop=2160:3840",
+          ]
+        : ["scale=-2:3840:flags=lanczos", "crop=2160:3840:(iw-2160)/2:0"]),
+      `zoompan=z='1.0+0.05*on/${frames}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)*${i % 2 ? 0.35 : 0.6}':d=1:s=${W}x${H}:fps=${FPS}`,
+    ].join(",");
+    ff([
+      "-loop",
+      "1",
+      "-i",
+      join(dir, `scene-${s.no}.jpg`),
+      "-loop",
+      "1",
+      "-i",
+      join(dir, `overlay-${s.no}.png`),
+      "-filter_complex",
+      `[0:v]${base}[bg];[1:v]format=rgba,fade=in:st=0.12:d=0.25:alpha=1[ov];[bg][ov]overlay=0:0:shortest=1,format=yuv420p`,
+      "-frames:v",
+      String(frames),
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      "16",
+      clip,
+    ]);
+    list.push(`file '${clip}'`);
+  });
+  total += 0.6;
+  writeFileSync(join(dir, "list.txt"), list.join("\n"));
+  const out = join(dir, "final.mp4");
+  ff([
+    "-f",
+    "concat",
+    "-safe",
+    "0",
+    "-i",
+    join(dir, "list.txt"),
+    "-stream_loop",
+    "-1",
+    "-i",
+    join(dir, "music.m4a"),
+    "-filter_complex",
+    `[0:v]tpad=stop_mode=clone:stop_duration=0.6,fade=t=out:st=${(total - 0.5).toFixed(2)}:d=0.5[v];[1:a]atrim=0:${total.toFixed(2)},afade=t=in:d=0.4,afade=t=out:st=${(total - 1.2).toFixed(2)}:d=1.2[a]`,
+    "-map",
+    "[v]",
+    "-map",
+    "[a]",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "medium",
+    "-crf",
+    "20",
+    "-profile:v",
+    "high",
+    "-pix_fmt",
+    "yuv420p",
+    "-r",
+    String(FPS),
+    "-c:a",
+    "aac",
+    "-b:a",
+    "160k",
+    "-ar",
+    "48000",
+    "-movflags",
+    "+faststart",
+    "-t",
+    total.toFixed(2),
+    out,
+  ]);
+  const cover = join(dir, "cover.jpg");
+  ff(["-ss", "1.0", "-i", out, "-frames:v", "1", "-q:v", "3", cover]);
+  return { out, cover, durationMs: Math.round(probeSeconds(out) * 1000) };
+}
+
 async function renderJob(job, dir) {
+  if (job.format === "toon") return renderToon(job, dir);
   // Inputs (RENDER_LOCAL: files already staged in dir, for offline testing)
   if (!process.env.RENDER_LOCAL)
     for (const s of job.scenes) {

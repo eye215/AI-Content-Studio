@@ -5,7 +5,13 @@ import {
   withWorkspace,
 } from "../db/database";
 import { StudioError } from "../errors";
-import { brandPolicy, scriptSchema, type Timeline } from "./studio";
+import {
+  brandMusic,
+  brandPolicy,
+  isBubbleScript,
+  scriptSchema,
+  type Timeline,
+} from "./studio";
 
 /** The renderer acts for the single owner workspace, after OIDC verification. */
 export async function asOwner<T>(fn: (tx: SqlTransaction) => Promise<T>) {
@@ -55,7 +61,13 @@ export async function claimRenderJob(tx: SqlTransaction, worker: string) {
   );
   const version = v.rows[0];
   const script = scriptSchema.safeParse(version?.script_json);
-  if (!version || !script.success || !version.timeline_json.voice)
+  if (!version || !script.success)
+    throw new StudioError("RENDER_INPUT_INVALID");
+  const bubbles = isBubbleScript(script.data);
+  const music = bubbles
+    ? await brandMusic(tx, version.channel_id, script.data.episode ?? 1)
+    : null;
+  if (bubbles ? !music : !version.timeline_json.voice)
     throw new StudioError("RENDER_INPUT_INVALID");
   const policy = await brandPolicy(tx, version.channel_id);
   const production = (policy.brand.production_policy ?? {}) as Record<
@@ -72,15 +84,20 @@ export async function claimRenderJob(tx: SqlTransaction, worker: string) {
       color: String(policy.brand.color ?? "#315b86"),
       subtitle: production.subtitle_style ?? null,
     },
+    // "toon": speech bubbles + EP/time badges over each panel, music bed.
+    format: bubbles ? ("toon" as const) : ("narrated" as const),
+    episode: script.data.episode ?? null,
     title: script.data.title,
     hookKeyword: script.data.hookKeyword,
     scenes: script.data.scenes.map((s, i) => ({
       no: i + 1,
       caption: s.caption,
       narration: s.narration,
+      badge: s.badge,
       imageAssetId: version.timeline_json.images[String(i + 1)],
     })),
-    voice: version.timeline_json.voice,
+    voice: version.timeline_json.voice ?? null,
+    music: music ? { assetId: music } : null,
     output: { width: 1080, height: 1920, fps: 30 },
   };
 }

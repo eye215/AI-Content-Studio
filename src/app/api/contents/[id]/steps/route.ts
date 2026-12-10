@@ -26,6 +26,7 @@ import {
   imagePrompt,
   isToon,
   loadContent,
+  nextEpisode,
   parseScript,
   queueRender,
   referencePrompt,
@@ -53,9 +54,10 @@ const schema = z.discriminatedUnion("action", [
       scenes: z
         .array(
           z.object({
-            narration: z.string().trim().min(1).max(600),
+            narration: z.string().trim().max(600).default(""),
             caption: z.string().trim().min(1).max(80),
             visual: z.string().trim().min(1).max(1200),
+            badge: z.string().trim().max(24).default(""),
           }),
         )
         .min(2)
@@ -123,7 +125,11 @@ export async function POST(request: Request, { params }: Context) {
         input.action === "image" && isToon(policy)
           ? await characterReference(tx, detail.content.channelId)
           : null;
-      return { identity, detail, policy, limits, context, reference };
+      const episode =
+        input.action === "script" && isToon(policy)
+          ? await nextEpisode(tx, detail.content.channelId, contentId)
+          : undefined;
+      return { identity, detail, policy, limits, context, reference, episode };
     });
     const { identity, detail, policy } = prepared;
     const ws = identity.workspaceId;
@@ -153,7 +159,7 @@ export async function POST(request: Request, { params }: Context) {
         }
       }
       if (!script || !meta) throw new StudioError("SCRIPT_INVALID", true);
-      const result = script;
+      const result: Script = { ...script, episode: prepared.episode };
       const info = meta;
       await authenticated((tx) =>
         appendVersion(tx, ws, contentId, {
@@ -217,7 +223,7 @@ export async function POST(request: Request, { params }: Context) {
         }
       }
       if (!next || !meta) throw new StudioError("REVISE_NOT_APPLIED", true);
-      const revised = next;
+      const revised: Script = { ...next, episode: current.episode };
       const info = meta;
       await authenticated((tx) =>
         appendVersion(tx, ws, contentId, {

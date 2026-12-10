@@ -11,14 +11,20 @@ import { StudioError } from "../errors";
  */
 export const TEMPLATE_VERSION = "studio-web-v1";
 const sceneSchema = z.object({
-  narration: z.string().trim().min(1).max(600),
+  // Empty for instatoon episodes (speech bubbles + BGM, no voice-over).
+  narration: z.string().trim().max(600).default(""),
+  // Explainer: on-screen headline. Instatoon: the speech-bubble line.
   caption: z.string().trim().min(1).max(80),
   visual: z.string().trim().min(1).max(1200),
+  // Instatoon panel badge: time ("PM 07:00") or when/where ("초등학교 4학년").
+  badge: z.string().trim().max(24).default(""),
 });
 export const scriptSchema = z.object({
   topic: z.string().trim().min(1).max(200),
   title: z.string().trim().min(1).max(120),
   hookKeyword: z.string().trim().max(40).default(""),
+  /** Series episode number (instatoon), shown as the "EP.04" badge. */
+  episode: z.number().int().min(1).max(9999).optional(),
   scenes: z.array(sceneSchema).min(2).max(10),
   post: z
     .object({
@@ -44,6 +50,47 @@ export type Timeline = {
   images: Record<string, string>; // scene index (1-based) → media asset id
   voice?: { assetId: string; durationMs: number; voice: string };
 };
+/** Speech-bubble episodes (instatoon) render with background music, no narration. */
+export const isBubbleScript = (script: Script) =>
+  script.scenes.every((s) => !s.narration);
+
+/** Next series episode number for the brand (registered + produced episodes). */
+export async function nextEpisode(
+  tx: SqlTransaction,
+  channelId: string,
+  contentId: string,
+) {
+  const own = await tx.query<{ ep: string | null }>(
+    `SELECT (v.script_json->>'episode') AS ep FROM studio.content_versions v
+     WHERE v.content_id = $1 AND v.script_json ? 'episode'
+     ORDER BY v.version DESC LIMIT 1`,
+    [contentId],
+  );
+  if (own.rows[0]?.ep) return Number(own.rows[0].ep);
+  const r = await tx.query<{ max: string | null }>(
+    `SELECT max((v.script_json->>'episode')::int)::text AS max
+     FROM studio.content_versions v JOIN studio.contents c ON c.id = v.content_id
+     WHERE c.channel_id = $1 AND c.id <> $2 AND v.script_json ? 'episode'`,
+    [channelId, contentId],
+  );
+  return Number(r.rows[0]?.max ?? 0) + 1;
+}
+
+/** Background music for a brand (owner-uploaded tracks), rotated by episode. */
+export async function brandMusic(
+  tx: SqlTransaction,
+  channelId: string,
+  episode: number,
+) {
+  const r = await tx.query<{ id: string }>(
+    `SELECT id FROM studio.media_assets
+     WHERE provenance_json->>'kind' = 'bgm' AND provenance_json->>'channel_id' = $1
+     ORDER BY created_at, id`,
+    [channelId],
+  );
+  if (!r.rows.length) return null;
+  return r.rows[(Math.max(1, episode) - 1) % r.rows.length].id;
+}
 export type ContentSummary = {
   id: string;
   title: string;
@@ -295,10 +342,24 @@ export function scriptPrompt(
     "기술적·사실적으로 정확해야 한다. 과장, 허위, 확인되지 않은 수치 금지. 실제 사람 이름·회사·개인정보 금지.",
     context?.story &&
       "아래 '실제 경험'은 화자 본인의 이야기이며 공개에 동의했다. 이 경험을 사실대로 바탕으로 쓰고, 없는 사건·대사·결과를 지어내지 않는다. 화자 외 다른 사람의 실명, 학교·회사·고객사 이름은 쓰지 않는다.",
-    `세로 영상 ${minS}~${maxS}초 분량. 한국어 내레이션 전체 합계 ${Math.round(minS * 5.5)}~${Math.round(maxS * 5)}자.`,
-    "장면 5~7개. 각 장면 narration은 1~3문장, caption은 화면 상단 핵심 문구(20자 이내), visual은 영어 이미지 프롬프트(화면에 글자·숫자·로고 없음).",
+    ...(isToon(policy)
+      ? [
+          "형식: 8컷 인스타툰 릴스(컷당 약 4~5초, 내레이션 없음, 배경음악). 화자 '나'(다해)의 1인칭 독백·대사가 말풍선으로 나온다.",
+          "컷은 정확히 8개. 기승전결: 1컷 상황/훅 → 중간 전개·반전 → 마지막 2컷 감정의 결론(공감 가는 한 줄).",
+          "각 컷 caption은 말풍선 대사: 구어체 1~2문장, 40자 이내, 감탄·말줄임(…)·느낌표 자연스럽게. narration은 빈 문자열.",
+          "각 컷 badge는 그 컷의 시간(예: 'PM 07:00', 'AM 02:00') 또는 시기·장소(예: '초등학교 4학년'). 12자 이내, 이야기 흐름에 맞게. 모르면 빈 문자열.",
+          "hookKeyword는 말풍선에서 노란 형광펜으로 강조할 핵심 단어 하나(대사 안에 그대로 있는 단어).",
+          "title은 마지막 컷의 결론 문장처럼 짧게.",
+          "visual은 영어 이미지 프롬프트(그림 안에 글자·말풍선 없음).",
+        ]
+      : [
+          `세로 영상 ${minS}~${maxS}초 분량. 한국어 내레이션 전체 합계 ${Math.round(minS * 5.5)}~${Math.round(maxS * 5)}자.`,
+          "장면 5~7개. 각 장면 narration은 1~3문장, caption은 화면 상단 핵심 문구(20자 이내), visual은 영어 이미지 프롬프트(화면에 글자·숫자·로고 없음).",
+        ]),
     "JSON 하나만 출력한다. 마크다운·설명 금지. 형식:",
-    `{"title":"...","hookKeyword":"첫 장면에서 노란색으로 강조할 핵심어","scenes":[{"narration":"...","caption":"...","visual":"..."}],"post":{"caption":"게시글 본문","hashtags":["#..."]}${explainer ? ',"quiz":[{"q":"...","choices":["...","...","...","..."],"answer":1,"explain":"..."}],"sources":["공식 문서 URL"]' : ""}}`,
+    isToon(policy)
+      ? `{"title":"...","hookKeyword":"...","scenes":[{"badge":"PM 07:00","caption":"말풍선 대사","narration":"","visual":"..."}],"post":{"caption":"게시글 본문","hashtags":["#..."]}}`
+      : `{"title":"...","hookKeyword":"첫 장면에서 노란색으로 강조할 핵심어","scenes":[{"narration":"...","caption":"...","visual":"..."}],"post":{"caption":"게시글 본문","hashtags":["#..."]}${explainer ? ',"quiz":[{"q":"...","choices":["...","...","...","..."],"answer":1,"explain":"..."}],"sources":["공식 문서 URL"]' : ""}}`,
     explainer && !isToon(policy)
       ? "quiz는 정확히 3문제, sources는 공식 문서 URL만."
       : "",
@@ -464,7 +525,14 @@ export async function queueRender(
     (_, i) => !latest.timeline.images[String(i + 1)],
   );
   if (missing) throw new StudioError("SCENE_IMAGES_REQUIRED");
-  if (!latest.timeline.voice) throw new StudioError("VOICE_REQUIRED");
+  if (isBubbleScript(latest.script)) {
+    const music = await brandMusic(
+      tx,
+      detail.content.channelId,
+      latest.script.episode ?? 1,
+    );
+    if (!music) throw new StudioError("MUSIC_REQUIRED");
+  } else if (!latest.timeline.voice) throw new StudioError("VOICE_REQUIRED");
   if (
     detail.renders.some(
       (r) =>

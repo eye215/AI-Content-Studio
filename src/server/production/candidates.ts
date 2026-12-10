@@ -139,7 +139,8 @@ export async function listCandidates(tx: SqlTransaction, channelId: string) {
     `SELECT ca.id, ca.topic, ca.source_type, ca.score::text AS score, ca.evidence_json, ca.status,
             (SELECT c.id FROM studio.contents c WHERE c.candidate_id = ca.id ORDER BY c.created_at DESC LIMIT 1) AS content_id
      FROM studio.candidates ca
-     WHERE ca.channel_id = $1 AND ca.source_type <> 'youtube'`,
+     WHERE ca.channel_id = $1 AND ca.source_type <> 'youtube'
+       AND ca.status <> 'used'`,
     [channelId],
   );
   const { boosts, published } = await performanceBoosts(tx, channelId);
