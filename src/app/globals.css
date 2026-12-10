@@ -2133,3 +2133,6 @@ input[type="radio"] {
   color: #4a3024;
   background: #fff;
 }
+.bulk-actions {
+  margin: 4px 0 6px;
+}
