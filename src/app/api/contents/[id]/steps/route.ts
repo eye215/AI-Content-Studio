@@ -23,9 +23,12 @@ import {
   characterReference,
   DAILY_LIMITS,
   generatedToday,
+  imageNeurons,
+  imageNeuronsUsed,
   imagePrompt,
   isToon,
   loadContent,
+  NEURON_BUDGET,
   nextEpisode,
   parseScript,
   queueRender,
@@ -114,7 +117,7 @@ export async function POST(request: Request, { params }: Context) {
       const detail = await loadContent(tx, contentId);
       const policy = await brandPolicy(tx, detail.content.channelId);
       const limits = {
-        image: await generatedToday(tx, "image"),
+        image: await imageNeuronsUsed(tx),
         voice: await generatedToday(tx, "voice"),
       };
       const context =
@@ -241,7 +244,9 @@ export async function POST(request: Request, { params }: Context) {
     } else if (input.action === "image") {
       const scene = latest?.script?.scenes[input.scene - 1];
       if (!scene) throw new StudioError("SCRIPT_REQUIRED");
-      if (prepared.limits.image >= DAILY_LIMITS.image)
+      const planned =
+        isToon(policy) && prepared.reference ? REFERENCE_MODEL : IMAGE_MODEL;
+      if (prepared.limits.image + imageNeurons(planned) > NEURON_BUDGET)
         throw new StudioError("IMAGE_DAILY_LIMIT");
       const started = Date.now();
       const visual = input.instruction
