@@ -2112,3 +2112,24 @@ input[type="radio"] {
   opacity: 0.6;
   pointer-events: none;
 }
+
+/* Instatoon episode badges in the content workspace */
+.ep-pill {
+  display: inline-block;
+  padding: 2px 12px;
+  border: 2px solid #4a3024;
+  border-radius: 999px;
+  background: #ffd6e0;
+  color: #4a3024;
+  font-weight: 700;
+}
+.scene-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 8px;
+  border: 1.5px solid #4a3024;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: #4a3024;
+  background: #fff;
+}

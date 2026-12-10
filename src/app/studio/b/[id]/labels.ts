@@ -27,6 +27,8 @@ const errors: Record<string, string> = {
   RENDER_REQUIRED: "완성된 영상이 있어야 승인할 수 있습니다.",
   MEDIA_STORAGE_UNAVAILABLE: "저장소(R2)가 서버에 연결되지 않았습니다.",
   AI_GATEWAY_NOT_CONFIGURED: "AI 연결 설정이 서버에 없습니다.",
+  MUSIC_REQUIRED:
+    "이 브랜드에 배경음악이 없습니다. 배경음악을 먼저 등록해 주세요.",
   REVISE_NOT_APPLIED:
     "AI가 수정 요청을 반영하지 못했습니다. 한 번 더 누르거나, 바뀌어야 할 내용을 더 구체적으로 적어 주세요.",
   ANALYSIS_FAILED:

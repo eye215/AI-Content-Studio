@@ -5,7 +5,12 @@ import type { ContentDetail } from "../../../../../../server/production/studio";
 import { errorLabel, stateLabel } from "../../labels";
 
 type Brand = { id: string; name: string; template: string };
-type Scene = { narration: string; caption: string; visual: string };
+type Scene = {
+  narration: string;
+  caption: string;
+  visual: string;
+  badge: string;
+};
 type Step = "script" | "images" | "voice" | "video" | "approve";
 
 export default function ContentWorkspace({
@@ -31,6 +36,9 @@ export default function ContentWorkspace({
   const script = latest?.script ?? null;
   const images = latest?.timeline.images ?? {};
   const voice = latest?.timeline.voice;
+  // Instatoon episodes: speech bubbles + background music, no narration.
+  const bubbles = !!script && script.scenes.every((s) => !s.narration);
+  const audioReady = bubbles || !!voice;
   const render = detail.renders.find((r) => r.versionId === latest?.id) ?? null;
   const lastGood = detail.renders.find((r) => r.status === "succeeded") ?? null;
   const sceneCount = script?.scenes.length ?? 0;
@@ -67,7 +75,7 @@ export default function ContentWorkspace({
       `${n}번 장면을 세로 9:16 이미지 한 장으로 그려줘.`,
       "첨부한 캐릭터 보드의 캐릭터와 그림체를 그대로 유지해줘.",
       `장면: ${s.visual}`,
-      `이 장면의 자막: "${s.caption}" (자막 글자는 그림에 넣지 마)`,
+      `이 장면의 대사: "${s.caption}" (대사·말풍선은 영상에서 따로 넣으니 그림에 넣지 마)`,
       "이미지 안에 글자·말풍선·로고는 넣지 마.",
     ].join("\n");
     try {
@@ -121,7 +129,11 @@ export default function ContentWorkspace({
   const steps: { key: Step; label: string; done: boolean }[] = [
     { key: "script", label: "대본", done: !!script },
     { key: "images", label: "이미지", done: imagesDone },
-    { key: "voice", label: "음성", done: !!voice },
+    {
+      key: "voice",
+      label: bubbles ? "음악" : "음성",
+      done: audioReady,
+    },
     { key: "video", label: "영상", done: render?.status === "succeeded" },
     {
       key: "approve",
@@ -206,17 +218,26 @@ export default function ContentWorkspace({
         {!script && <p className="muted">주제: {detail.content.title}</p>}
         {script && !editing && (
           <>
+            {script.episode ? (
+              <p>
+                <span className="ep-pill">
+                  EP.{String(script.episode).padStart(2, "0")}
+                </span>
+              </p>
+            ) : null}
             {script.hookKeyword && (
               <p>
-                훅 키워드: <mark>{script.hookKeyword}</mark>
+                {bubbles ? "강조 단어" : "훅 키워드"}:{" "}
+                <mark>{script.hookKeyword}</mark>
               </p>
             )}
             <ol className="scene-list">
               {script.scenes.map((s, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: scenes are identified by position (scene number)
                 <li key={`${i}-${s.caption}`}>
-                  <strong>{s.caption}</strong>
-                  <p>{s.narration}</p>
+                  {s.badge && <span className="scene-badge">{s.badge}</span>}
+                  <strong>{bubbles ? `“${s.caption}”` : s.caption}</strong>
+                  {s.narration && <p>{s.narration}</p>}
                 </li>
               ))}
             </ol>
@@ -313,8 +334,23 @@ export default function ContentWorkspace({
               // biome-ignore lint/suspicious/noArrayIndexKey: scenes are identified by position (scene number)
               <fieldset key={i}>
                 <legend>장면 {i + 1}</legend>
+                {bubbles && (
+                  <label>
+                    시간·장소 배지
+                    <input
+                      value={s.badge ?? ""}
+                      maxLength={24}
+                      placeholder="예: PM 07:00 / 초등학교 4학년"
+                      onChange={(e) => {
+                        const scenes = [...editing.scenes];
+                        scenes[i] = { ...s, badge: e.target.value };
+                        setEditing({ ...editing, scenes });
+                      }}
+                    />
+                  </label>
+                )}
                 <label>
-                  화면 문구
+                  {bubbles ? "말풍선 대사" : "화면 문구"}
                   <input
                     value={s.caption}
                     maxLength={80}
@@ -325,19 +361,21 @@ export default function ContentWorkspace({
                     }}
                   />
                 </label>
-                <label>
-                  내레이션
-                  <textarea
-                    value={s.narration}
-                    maxLength={600}
-                    rows={3}
-                    onChange={(e) => {
-                      const scenes = [...editing.scenes];
-                      scenes[i] = { ...s, narration: e.target.value };
-                      setEditing({ ...editing, scenes });
-                    }}
-                  />
-                </label>
+                {!bubbles && (
+                  <label>
+                    내레이션
+                    <textarea
+                      value={s.narration}
+                      maxLength={600}
+                      rows={3}
+                      onChange={(e) => {
+                        const scenes = [...editing.scenes];
+                        scenes[i] = { ...s, narration: e.target.value };
+                        setEditing({ ...editing, scenes });
+                      }}
+                    />
+                  </label>
+                )}
                 <details>
                   <summary>이미지 프롬프트(영어)</summary>
                   <textarea
@@ -515,43 +553,54 @@ export default function ContentWorkspace({
         </p>
       </section>
 
-      {/* 3. Voice */}
-      <section className="panel step-panel">
-        <div className="section-top">
-          <h2>3. 한국어 내레이션</h2>
-          {script && (
-            <button
-              type="button"
-              disabled={!!busy}
-              onClick={() => run({ action: "voice" }, "voice")}
-            >
-              {busy === "voice"
-                ? "음성 생성 중… (최대 1분)"
-                : voice
-                  ? "다시 생성"
-                  : "음성 생성"}
-            </button>
-          )}
-        </div>
-        {voice ? (
-          <>
-            {/* biome-ignore lint/a11y/useMediaCaption: narration text is shown in the script step */}
-            <audio
-              controls
-              preload="none"
-              src={`/api/media/${voice.assetId}`}
-            />
-            <p className="muted small">
-              {(voice.durationMs / 1000).toFixed(1)}초 · Gemini TTS · 목소리{" "}
-              {voice.voice}
-            </p>
-          </>
-        ) : (
+      {/* 3. Voice (narrated) / music (instatoon) */}
+      {bubbles ? (
+        <section className="panel step-panel">
+          <h2>3. 배경음악</h2>
           <p className="muted">
-            {script ? "아직 음성이 없습니다." : "대본을 먼저 만들어 주세요."}
+            인스타툰 편은 내레이션 없이 말풍선과 배경음악으로 만듭니다.
+            배경음악은 등록된 EP 음악 중에서 편마다 돌아가며 자동으로
+            들어갑니다.
           </p>
-        )}
-      </section>
+        </section>
+      ) : (
+        <section className="panel step-panel">
+          <div className="section-top">
+            <h2>3. 한국어 내레이션</h2>
+            {script && (
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => run({ action: "voice" }, "voice")}
+              >
+                {busy === "voice"
+                  ? "음성 생성 중… (최대 1분)"
+                  : voice
+                    ? "다시 생성"
+                    : "음성 생성"}
+              </button>
+            )}
+          </div>
+          {voice ? (
+            <>
+              {/* biome-ignore lint/a11y/useMediaCaption: narration text is shown in the script step */}
+              <audio
+                controls
+                preload="none"
+                src={`/api/media/${voice.assetId}`}
+              />
+              <p className="muted small">
+                {(voice.durationMs / 1000).toFixed(1)}초 · Gemini TTS · 목소리{" "}
+                {voice.voice}
+              </p>
+            </>
+          ) : (
+            <p className="muted">
+              {script ? "아직 음성이 없습니다." : "대본을 먼저 만들어 주세요."}
+            </p>
+          )}
+        </section>
+      )}
 
       {/* 4. Video */}
       <section className="panel step-panel">
@@ -559,7 +608,7 @@ export default function ContentWorkspace({
           <h2>4. 영상 (1080×1920)</h2>
           <button
             type="button"
-            disabled={!!busy || !imagesDone || !voice || !!pending}
+            disabled={!!busy || !imagesDone || !audioReady || !!pending}
             onClick={() => run({ action: "render" }, "render")}
           >
             {pending
@@ -569,9 +618,11 @@ export default function ContentWorkspace({
                 : "영상 만들기"}
           </button>
         </div>
-        {!imagesDone || !voice ? (
+        {!imagesDone || !audioReady ? (
           <p className="muted">
-            모든 장면 이미지와 음성이 있어야 영상을 만들 수 있습니다.
+            {bubbles
+              ? "모든 장면 이미지가 있어야 영상을 만들 수 있습니다."
+              : "모든 장면 이미지와 음성이 있어야 영상을 만들 수 있습니다."}
           </p>
         ) : null}
         {pending && (
